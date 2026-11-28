@@ -1,7 +1,7 @@
 import {limitUsageText} from './budget.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isMonthlyCommitment,monthlyFixedBudget} from './budget.ts';
+import {isMonthlyCommitment,monthlyFixedBudget,budgetMonth,prepaidMonth} from './budget.ts';
 import type {Lancamento} from './db.ts';
 const entry=(patch:Partial<Lancamento>):Lancamento=>({contaId:'A',descricao:'Exemplo',tipo:'despesa',natureza:'variavel',categoria:'Outros',status:'previsto',valorCentavos:10000,data:'2026-11-05',...patch});
 test('counts paid and planned recurrences and installments regardless of category nature',()=>{
@@ -23,4 +23,10 @@ test('handles missing income without Infinity or an invented percentage',()=>{
 
 test('limit percentages show actual consumption including overspending and zero limits',()=>{
  assert.equal(limitUsageText(30000,50000),'60% utilizado');assert.equal(limitUsageText(60000,50000),'120% utilizado');assert.equal(limitUsageText(1,300),'0,33% utilizado');assert.equal(limitUsageText(0,0),'0% utilizado');assert.equal(limitUsageText(100,0),'Limite zero excedido');
+});
+test('prepaid commitments belong to the reference month; later references keep the due month',()=>{
+ const rent={contaId:'A',descricao:'Aluguel',valorCentavos:150000,tipo:'despesa',natureza:'fixo',categoria:'Moradia',status:'confirmado',data:'2026-11-28',recorrenciaId:1,competencia:'2026-12'} as Lancamento;
+ assert.equal(budgetMonth(rent),'2026-12');assert.equal(prepaidMonth(rent),'2026-12');
+ assert.equal(monthlyFixedBudget([rent],300000,'2026-11').totalCentavos,0);assert.equal(monthlyFixedBudget([rent],300000,'2026-12').totalCentavos,150000);
+ const water={...rent,data:'2026-12-06',competencia:'2026-11'};assert.equal(budgetMonth(water),'2026-12');assert.equal(prepaidMonth(water),undefined);
 });
