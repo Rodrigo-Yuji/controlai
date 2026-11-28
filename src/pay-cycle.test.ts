@@ -67,3 +67,11 @@ test('spending first consumes carried savings and only the excess reduces the ne
 test('complete cycles conserve cents after all spending and reset at the next payday',()=>{
  for(const month of['2026-11','2026-12','2027-01']){const cycle=payCycleWeeks(month,[],10003,'2030-01-01');assert.equal(cycle.semanas.at(-1)!.limite,10003);assert.equal(cycle.semanas.reduce((s,w)=>s+w.limiteBase,0),10003);assert.equal(cycle.semanas[0].saldoAnterior,0);}
 });
+test('a prepaid expense counts in the first week of its reference cycle, not in the week it was paid',()=>{
+ const rows=[entry('2026-11-27',{valorCentavos:5000,competencia:'2026-12'}),entry('2026-11-27',{valorCentavos:700})];
+ const nov=payCycleWeeks('2026-11',rows,100000,'2026-11-28'),dec=payCycleWeeks('2026-12',rows,100000,'2026-11-28');
+ assert.equal(nov.semanas.reduce((s,w)=>s+w.gasto,0),700);
+ assert.equal(dec.semanas[0].gasto,5000);assert.equal(dec.semanas.slice(1).reduce((s,w)=>s+w.gasto,0),0);
+ // Conta com referência anterior (paga depois) continua na semana do pagamento.
+ assert.equal(payCycleWeeks('2026-11',[entry('2026-11-20',{competencia:'2026-10'})],100000,'2026-11-28').semanas.reduce((s,w)=>s+w.gasto,0),1000);
+});

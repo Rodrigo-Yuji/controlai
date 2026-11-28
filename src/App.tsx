@@ -58,7 +58,7 @@ import {ensureOpenMonth} from './account-guards';
 import {validateFinancialReferences,validateManagement,contributionTarget} from './management';
 import {registeredBalance} from './account-balance';
 import {saveMonthlyBudget,unlockMonthlyBudget,validatePlanning} from './planning';
-import { isMonthlyCommitment, monthlyFixedBudget,limitUsageText } from './budget';
+import { isMonthlyCommitment, monthlyFixedBudget,limitUsageText,prepaidMonth } from './budget';
 import { payCycleWeeks, percentageText } from './pay-cycle';
 import { exportBackupFile } from './storage/backup';
 
@@ -213,8 +213,9 @@ function App({openLogin=false}:{openLogin?:boolean}) {
   const regras={...(planoTravado??config??{id:contaId,...vazio}),...(!planoTravado&&config?.valoresDistribuicao?{variaveis:amountPercentage(config.valoresDistribuicao.variaveis,baseCalculada),reserva:amountPercentage(config.valoresDistribuicao.reserva,baseCalculada)}:{}),fixos:fixosDoMes.percentage??0};
   const despesas=soma(confirmado.filter(l=>l.tipo==='despesa'));
   const previstas=soma(doMesAtivo.filter(l=>l.tipo==='receita'));
-  const gastoFixo=soma(confirmado.filter(l=>isMonthlyCommitment(l)));
-  const gastoVariavel=soma(confirmado.filter(l=>l.tipo==='despesa'&&!isMonthlyCommitment(l)));
+  const confirmadoLimites=isGestora?confirmado:registros.filter(l=>l.status==='confirmado'&&inControlPeriod(contaAtual,l)&&(prepaidMonth(l)??l.data.slice(0,7))===mes);
+  const gastoFixo=soma(confirmadoLimites.filter(l=>isMonthlyCommitment(l)));
+  const gastoVariavel=soma(confirmadoLimites.filter(l=>l.tipo==='despesa'&&!isMonthlyCommitment(l)));
   const variavelTotal=planoTravado?.variaveisCentavos??config?.valoresDistribuicao?.variaveis??Math.max(0,Math.round(baseCalculada*regras.variaveis/100));
   const distribuicaoCasal=contaAtual?.distribuicoesCasal?.find(d=>d.mes===mes);
   const variavelComum=isCasal?(distribuicaoCasal?.comumCentavos??splitSharedBudget(variavelTotal,contaAtual?.percentualPessoalCasal??5000,contaAtual?.valorPessoalCasalCentavos===undefined?undefined:Math.min(variavelTotal,contaAtual.valorPessoalCasalCentavos)).comum):variavelTotal;
