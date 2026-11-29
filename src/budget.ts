@@ -6,9 +6,9 @@ export function isMonthlyCommitment(entry: Lancamento): boolean {
   return entry.tipo === 'despesa' && (entry.recorrenciaId !== undefined || Boolean(entry.grupoRecorrencia) || Boolean(entry.parcela));
 }
 
-// Pagamento adiantado: mês de referência posterior ao do pagamento. Ele conta nos limites do
+// Pagamento adiantado: mês de referência (ou, sem ele, o do vencimento original de uma previsão paga antes) posterior ao do pagamento. Ele conta nos limites do
 // mês de referência; contas com referência anterior (ex.: água do mês passado) seguem o vencimento.
-export const prepaidMonth=(entry:Pick<Lancamento,'competencia'|'data'>)=>entry.competencia&&entry.competencia>entry.data.slice(0,7)?entry.competencia:undefined;
+export function prepaidMonth(entry:Pick<Lancamento,'competencia'|'data'|'dataPrevista'|'parcial'>){const ref=entry.competencia??(entry.parcial?.dataPrevista??entry.dataPrevista)?.slice(0,7);return ref&&ref>entry.data.slice(0,7)?ref:undefined;}
 export function budgetMonth(entry:Lancamento){const own=(entry.parcial?.dataPrevista??entry.dataPrevista??entry.data).slice(0,7);return entry.competencia&&entry.competencia>own?entry.competencia:own;}
 
 // Entries include the month's projections; the caller suppresses projections
