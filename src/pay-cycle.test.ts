@@ -75,3 +75,10 @@ test('a prepaid expense counts in the first week of its reference cycle, not in 
  // Conta com referência anterior (paga depois) continua na semana do pagamento.
  assert.equal(payCycleWeeks('2026-11',[entry('2026-11-20',{competencia:'2026-10'})],100000,'2026-11-28').semanas.reduce((s,w)=>s+w.gasto,0),1000);
 });
+test('a forecast paid early counts in the cycle of its original due month',()=>{
+ const rows=[entry('2026-11-27',{valorCentavos:5000,dataPrevista:'2026-12-10'})];
+ assert.equal(payCycleWeeks('2026-11',rows,100000,'2026-11-28').semanas.reduce((s,w)=>s+w.gasto,0),0);
+ assert.equal(payCycleWeeks('2026-12',rows,100000,'2026-11-28').semanas[0].gasto,5000);
+ // Paga com atraso (vencimento anterior) continua na semana do pagamento.
+ assert.equal(payCycleWeeks('2026-11',[entry('2026-11-20',{dataPrevista:'2026-10-25'})],100000,'2026-11-28').semanas.reduce((s,w)=>s+w.gasto,0),1000);
+});
