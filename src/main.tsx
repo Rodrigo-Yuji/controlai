@@ -9,5 +9,7 @@ import '@fontsource-variable/manrope';
 import './style.css';
 import './theme.css';
 import { registerSW } from 'virtual:pwa-register';
+import { blockContextMenu } from './no-context-menu';
+blockContextMenu(document);
 if (!Capacitor.isNativePlatform()) registerSW({ immediate: true });
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><React.Suspense fallback={<StartupScreen/>}><Root/></React.Suspense></React.StrictMode>);
