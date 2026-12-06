@@ -2,7 +2,7 @@ import NoteText from './NoteText';
 import HistoryPanel from './HistoryPanel';
 import {useCalendarDate} from './useCalendarDate';
 import {financialReports,referenceMonth,type ReportBasis} from './reporting';
-import {incomeForMonth} from './income-base';
+import {fixedCommitments,incomeBaseEntries} from './budget-base';
 import {entryDateChange,materializeOccurrence} from './entry-occurrence';
 import RequestNotifications from './RequestNotifications';
 import {expenseWeightText} from './expense-weight';
@@ -197,14 +197,14 @@ function App({openLogin=false}:{openLogin?:boolean}) {
   useEffect(()=>{if(!isGestora&&aba==='mercado')setAba('inicio');},[isGestora,aba]);
   const doMes=[...registros.filter(l=>(isGestora?managementEntryMonth(l):l.data.slice(0,7))===mes),...projetar(mes)].sort(newestEntryFirst);
   const doMesAtivo=doMes.filter(e=>inControlPeriod(contaAtual,e));
-  const receitasBase=isGestora?doMesAtivo.filter(l=>l.tipo==='receita'):incomeForMonth([...registros.filter(l=>Math.abs(Number(l.data.slice(0,4))*12+Number(l.data.slice(5,7))-(Number(mes.slice(0,4))*12+Number(mes.slice(5,7))))<=1),...projetar(shiftMonth(mes,-1)),...projetar(mes),...projetar(shiftMonth(mes,1))].filter(e=>inControlPeriod(contaAtual,e)),mes);
+  const receitasBase=isGestora||!contaAtual?doMesAtivo.filter(l=>l.tipo==='receita'):incomeBaseEntries(contaAtual,registros,recorrencias,mes);
   // Contas do mês de referência que vencem depois (ex.: água de novembro que vence em 06/12): aparecem como pendentes no mês delas, sem entrar nos totais.
   const pendentesReferencia=isGestora?[]:[...registros,...projetar(shiftMonth(mes,1))].filter(l=>l.tipo==='despesa'&&l.status==='previsto'&&l.data.slice(0,7)!==mes&&referenceMonth(l)===mes&&inControlPeriod(contaAtual,l));
   const confirmado=doMesAtivo.filter(l=>l.status==='confirmado');
   const soma=(lista:Lancamento[])=>lista.reduce((s,l)=>s+l.valorCentavos,0);
   const receitas=soma(confirmado.filter(l=>l.tipo==='receita'));
   const baseCalculada=planoTravado?.baseCentavos??(baseReceita==='atual'?soma(receitasBase):salarioBase);
-  const fixosDoMes=planoTravado?{totalCentavos:planoTravado.fixosCentavos,percentage:planoTravado.fixos}:monthlyFixedBudget([...registros,...projetar(mes)].filter(e=>inControlPeriod(contaAtual,e)),baseCalculada,mes);
+  const fixosDoMes=planoTravado?{totalCentavos:planoTravado.fixosCentavos,percentage:planoTravado.fixos}:(contaAtual&&!isGestora?fixedCommitments(contaAtual,registros,recorrencias,mes,baseCalculada):monthlyFixedBudget([...registros,...projetar(mes)].filter(e=>inControlPeriod(contaAtual,e)),baseCalculada,mes));
   const valoresCentavos={variaveis:moneyValueCents(valoresTexto.variaveis),reserva:moneyValueCents(valoresTexto.reserva)};
   const porValor=modoDistribuicao==='valor';
   const percentuais={fixos:fixosDoMes.percentage??0,variaveis:porValor?amountPercentage(valoresCentavos.variaveis??0,baseCalculada):Number(percentuaisTexto.variaveis),reserva:porValor?amountPercentage(valoresCentavos.reserva??0,baseCalculada):Number(percentuaisTexto.reserva)};
