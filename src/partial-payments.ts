@@ -43,3 +43,15 @@ export async function undoPartialPayment(db:Database,accountId:string,id:number)
 export async function reopenPartialBalance(db:Database,accountId:string,id:number){
  await db.transaction([db.lancamentos,db.fechamentos],async tx=>{const source=await tx.lancamentos.get(id);if(source?.contaId===accountId&&source.status==='confirmado'&&!source.parcial&&source.dataPrevista){await guard(tx,accountId,source,source.dataPrevista);await tx.lancamentos.update(id,{status:'previsto',data:source.dataPrevista,dataPrevista:undefined});return;}if(source?.contaId!==accountId||source.parcial?.papel!=='saldo'||source.status!=='confirmado')throw Error('Lançamento não encontrado.');await guard(tx,accountId,source);const hasParts=(await tx.lancamentos.where('contaId').equals(accountId).toArray()).some(e=>e.parcial?.grupo===source.parcial!.grupo&&e.parcial.papel==='pagamento');await tx.lancamentos.update(id,{status:'previsto',data:source.parcial.dataPrevista,...(!hasParts?{parcial:undefined}:{})});});
 }
+// Encerrar com o valor pago: a previsão termina no que já foi pago (ex.: gastou menos que o previsto).
+// Remove o saldo previsto e a última parte paga vira a origem confirmada do grupo; as demais partes continuam.
+export async function closePartialBalance(db:Database,accountId:string,id:number){
+ return db.transaction([db.lancamentos,db.fechamentos],async tx=>{
+  const source=await tx.lancamentos.get(id);if(source?.contaId!==accountId||source.parcial?.papel!=='saldo'||source.status!=='previsto')throw Error('Saldo previsto não encontrado. Atualize a lista.');
+  const parts=(await tx.lancamentos.where('contaId').equals(accountId).toArray()).filter(e=>e.parcial?.grupo===source.parcial!.grupo&&e.parcial.papel==='pagamento').sort((a,b)=>a.data.localeCompare(b.data)||(a.id??0)-(b.id??0));
+  const last=parts.at(-1);if(!last)throw Error('Não há pagamento parcial para encerrar a previsão.');
+  await guard(tx,accountId,source);await guard(tx,accountId,last);
+  await tx.lancamentos.delete(source.id!);await tx.lancamentos.update(last.id!,{parcial:{...last.parcial!,papel:'saldo'}});
+  return {removed:source.valorCentavos,paid:parts.reduce((sum,e)=>sum+e.valorCentavos,0)};
+ });
+}
