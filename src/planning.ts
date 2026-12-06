@@ -2,8 +2,7 @@ import {amountPercentage,validAllocationAmount} from './allocation.ts';
 import type {Configuracao,PlanejamentoMensal} from './db.ts';
 import type {Database} from './storage/types.ts';
 import {validDate} from './assistant.ts';
-import {monthlyFixedBudget} from './budget.ts';
-import {projectRecurrences} from './finance.ts';
+import {fixedCommitments,incomeBase} from './budget-base.ts';
 import {ensureOpenMonth} from './account-guards.ts';
 type Settings=Pick<Configuracao,'baseReceita'|'variaveis'|'reserva'|'valoresDistribuicao'>;
 export function makeMonthlyPlan(month:string,base:number,fixed:number,settings:Settings):PlanejamentoMensal{
@@ -27,10 +26,10 @@ export async function saveMonthlyBudget(db:Database,accountId:string,month:strin
  await db.transaction([db.contas,db.configuracoes,db.fechamentos,db.lancamentos,db.recorrencias,db.salarios],async tx=>{
   const account=await tx.contas.get(accountId);if(!account||account.tipo==='gestora')throw Error('Selecione uma conta Solo ou Casal.');await ensureOpenMonth(tx,accountId,month);
   const config=await tx.configuracoes.get(accountId);if(config?.planejamentos?.some(p=>p.mes===month))throw Error('Destrave o planejamento deste mês antes de alterá-lo.');
-  const entries=await tx.lancamentos.where('contaId').equals(accountId).toArray(),recurrences=await tx.recorrencias.where('contaId').equals(accountId).toArray(),projections=projectRecurrences(month,accountId,recurrences,entries,account.cartoes);
+  const entries=await tx.lancamentos.where('contaId').equals(accountId).toArray(),recurrences=await tx.recorrencias.where('contaId').equals(accountId).toArray();
   const salaries=await tx.salarios.where('contaId').equals(accountId).toArray();
-  const base=settings.baseReceita==='atual'?[...entries,...projections].filter(e=>e.tipo==='receita'&&e.data.slice(0,7)===month).reduce((s,e)=>s+e.valorCentavos,0):salaries.filter(s=>s.id===`${accountId}:1`||(account.conjunta&&s.id===`${accountId}:2`)).reduce((s,v)=>s+v.liquido+v.refeicao+v.beneficio+v.adicional,0);
-  const fixed=monthlyFixedBudget([...entries,...projections],base,month).totalCentavos;
+  const base=settings.baseReceita==='atual'?incomeBase(account,entries,recurrences,month):salaries.filter(s=>s.id===`${accountId}:1`||(account.conjunta&&s.id===`${accountId}:2`)).reduce((s,v)=>s+v.liquido+v.refeicao+v.beneficio+v.adicional,0);
+  const fixed=fixedCommitments(account,entries,recurrences,month,base).totalCentavos;
   if(base!==reviewed.base||fixed!==reviewed.fixed)throw Error('A renda ou os compromissos mudaram. Confira os valores atualizados e tente novamente.');
   const plan=makeMonthlyPlan(month,base,fixed,settings);
   await tx.configuracoes.put({...config,id:accountId,contaId:accountId,baseReceita:settings.baseReceita,fixos:plan.fixos,variaveis:plan.variaveis,reserva:plan.reserva,valoresDistribuicao:plan.valoresDistribuicao,...(lock?{planejamentos:[...(config?.planejamentos??[]),plan]}:{})});
