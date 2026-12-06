@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {createSqliteDatabase,type SqlDriver} from './storage/sqlite.ts';
-import {recordPartialPayment,undoPartialPayment,reopenPartialBalance} from './partial-payments.ts';
+import {recordPartialPayment,undoPartialPayment,reopenPartialBalance,closePartialBalance,validatePartialPayments} from './partial-payments.ts';
 import {projectRecurrences} from './finance.ts';
 import {monthlyFixedBudget} from './budget.ts';
 import {validateSnapshot,snapshotKey} from './sync/snapshot.ts';
@@ -22,3 +22,14 @@ test('reopening a fully received source only reopens its final part',async()=>{c
 test('snapshots round-trip complete groups and reject orphaned payments',async()=>{const {db,source}=await setup();await recordPartialPayment(db,'A',source,40000,'2026-11-06');const snapshot=await db.snapshot();validateSnapshot(snapshot);const other=device();await other.applySnapshot(snapshotKey(await other.snapshot()),snapshot,'restore',{});assert.equal(snapshotKey(await other.snapshot()),snapshotKey(snapshot));const bad=structuredClone(snapshot);bad.lancamentos=bad.lancamentos.filter(e=>e.parcial?.papel!=='saldo');assert.throws(()=>validateSnapshot(bad),/origem/);});
 
 test('payment insertion failure rolls back reduction of the pending source',async()=>{let fail=false;const db=device(()=>fail);await db.contas.add({id:'A',nome:'A',conjunta:false,padrao:true});const id=await db.lancamentos.add(planned());const source=(await db.lancamentos.get(id))!;const before=snapshotKey(await db.snapshot());fail=true;await assert.rejects(recordPartialPayment(db,'A',source,30000,'2026-11-06'),/Injected/);assert.equal(snapshotKey(await db.snapshot()),before);});
+test('closing a partially paid forecast keeps the paid parts, drops the rest and stays valid',async()=>{
+ const {db,source}=await setup({tipo:'despesa',categoria:'Transporte',valorCentavos:20000,data:'2026-11-10'});
+ await recordPartialPayment(db,'A',source,8000,'2026-11-12');await recordPartialPayment(db,'A',(await db.lancamentos.get(source.id!))!,5000,'2026-11-20');
+ assert.deepEqual(await closePartialBalance(db,'A',source.id!),{removed:7000,paid:13000});
+ const rows=await db.lancamentos.toArray();assert.deepEqual(totals(rows),{confirmed:13000,pending:0});validatePartialPayments(rows);
+ assert.equal(rows.filter(e=>e.parcial?.papel==='saldo').length,1);
+ await assert.rejects(closePartialBalance(db,'A',source.id!),/não encontrado/);
+ // Estornar uma parte depois de encerrar continua funcionando.
+ const part=rows.find(e=>e.parcial?.papel==='pagamento')!;await undoPartialPayment(db,'A',part.id!);validatePartialPayments(await db.lancamentos.toArray());
+});
+test('a forecast without paid parts cannot be closed this way',async()=>{const {db,source}=await setup();await assert.rejects(closePartialBalance(db,'A',source.id!),/não encontrado/);});
