@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {createSqliteDatabase,type SqlDriver} from './storage/sqlite.ts';
-import {recordPartialPayment,undoPartialPayment,reopenPartialBalance,closePartialBalance,validatePartialPayments} from './partial-payments.ts';
+import {recordPartialPayment,undoPartialPayment,reopenPartialBalance,closePartialBalance,validatePartialPayments,partialPaid} from './partial-payments.ts';
 import {projectRecurrences} from './finance.ts';
 import {monthlyFixedBudget} from './budget.ts';
 import {validateSnapshot,snapshotKey} from './sync/snapshot.ts';
@@ -33,3 +33,4 @@ test('closing a partially paid forecast keeps the paid parts, drops the rest and
  const part=rows.find(e=>e.parcial?.papel==='pagamento')!;await undoPartialPayment(db,'A',part.id!);validatePartialPayments(await db.lancamentos.toArray());
 });
 test('a forecast without paid parts cannot be closed this way',async()=>{const {db,source}=await setup();await assert.rejects(closePartialBalance(db,'A',source.id!),/não encontrado/);});
+test('the remaining forecast knows how much was already paid',async()=>{const {db,source}=await setup({tipo:'despesa',categoria:'Outros',valorCentavos:20000});await recordPartialPayment(db,'A',source,8000,'2026-11-07');await recordPartialPayment(db,'A',(await db.lancamentos.get(source.id!))!,4000,'2026-11-08');const rows=await db.lancamentos.toArray(),rest=rows.find(e=>e.id===source.id)!;assert.equal(partialPaid(rows,rest),12000);assert.equal(rest.valorCentavos,8000);assert.equal(partialPaid(rows,rows.find(e=>e.parcial?.papel==='pagamento')!),0);});

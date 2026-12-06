@@ -55,3 +55,5 @@ export async function closePartialBalance(db:Database,accountId:string,id:number
   return {removed:source.valorCentavos,paid:parts.reduce((sum,e)=>sum+e.valorCentavos,0)};
  });
 }
+// Quanto já foi pago (ou recebido) de um título com restante previsto. 0 quando não é um saldo parcial.
+export function partialPaid(entries:readonly Lancamento[],entry:Pick<Lancamento,'contaId'|'parcial'>){if(entry.parcial?.papel!=='saldo')return 0;return entries.filter(e=>e.contaId===entry.contaId&&e.parcial?.grupo===entry.parcial!.grupo&&e.parcial.papel==='pagamento').reduce((sum,e)=>sum+e.valorCentavos,0);}
