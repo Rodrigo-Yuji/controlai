@@ -13,3 +13,12 @@ test('card box keeps unpaid card purchases apart and gives back after payment',(
  assert.equal(cardBoxGap(account,card,[],kept,'2026-12-09'),-5776);
  assert.equal(cardBoxGap(account,{...card,caixinhaId:'viagem'},entries,[],'2026-12-09'),0);
 });
+test('card recurrences count from the charge date until the invoice is paid',()=>{
+ const full={id:'c',nome:'Casal',conjunta:true,padrao:true,caixinhas:account.caixinhas,cartoes:[card]} as never;
+ const rec=[{id:7,contaId:'c',descricao:'Streaming',valorCentavos:5000,categoria:'Lazer',natureza:'fixo',tipo:'despesa',inicio:'2026-10-10',dia:10,ativa:true,cartaoId:'nu'}] as never;
+ assert.equal(cardBoxGap(full,card,[],[],'2026-12-09',rec),10000);
+ assert.equal(cardBoxGap(full,card,[],[],'2026-12-10',rec),15000);
+ const paidNov=[{...(e(20,5000,'2026-11-10','confirmado') as object),recorrenciaId:7,dataPrevista:'2026-11-10'},{...(e(21,5000,'2026-10-10','confirmado') as object),recorrenciaId:7,dataPrevista:'2026-10-10'}] as never[];
+ assert.equal(cardBoxGap(full,card,paidNov,[],'2026-12-09',rec),0);
+ assert.equal(cardBoxGap(full,card,paidNov,[],'2026-12-10',rec),5000);
+});
