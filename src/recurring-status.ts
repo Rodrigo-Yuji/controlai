@@ -1,5 +1,5 @@
 import type {Cartao,Lancamento,Recorrencia} from './db.ts';
-import {invoiceMonth,projectRecurrences,recurrenceDue,shiftMonth} from './finance.ts';
+import {dueDate,invoiceMonth,projectRecurrences,recurrenceDue,shiftMonth} from './finance.ts';
 
 // Situation of each recurrence in a reference month ("conta de novembro").
 // With `referenciaAnterior` the bill of a month is the one due in the next month.
@@ -28,7 +28,10 @@ export function recurringMonth(r:Recorrencia,month:string,entries:readonly Lanca
  const value=projected?projected.valorCentavos:paid+open.reduce((s,e)=>s+e.valorCentavos,0);
  if(r.pulados?.includes(dueMonth)&&!stored.length)return {recurrence:r,state:'pulado',dueMonth,due,value:r.valorCentavos,paid:0,entries:[]};
  const pending=Boolean(projected)||open.length>0;
- const late=pending&&(open[0]?.data??due)<today;
+ // No cartão, a conta só atrasa quando a fatura dela vence.
+ const target=open[0]??projected,card=target?.cartaoId?cards.find(c=>c.id===target.cartaoId):undefined;
+ const lateFrom=card&&target?dueDate(target.faturaMes||invoiceMonth(target.data,card),card.vencimento):(open[0]?.data??due);
+ const late=pending&&lateFrom<today;
  const state:RecurringState=!pending?'pago':paid>0?'parcial':late?'atrasado':'pendente';
  return {recurrence:r,state,dueMonth,due,value,paid,entries:stored,...(projected?{projected}:{})};
 }
