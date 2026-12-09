@@ -1,5 +1,5 @@
 import type {Cartao,Lancamento,Recorrencia} from './db.ts';
-import {dueDate,invoiceMonth,projectRecurrences,shiftMonth} from './finance.ts';
+import {invoiceMonth,projectRecurrences,recurrenceDue,shiftMonth} from './finance.ts';
 
 // Situation of each recurrence in a reference month ("conta de novembro").
 // With `referenciaAnterior` the bill of a month is the one due in the next month.
@@ -7,18 +7,19 @@ import {dueDate,invoiceMonth,projectRecurrences,shiftMonth} from './finance.ts';
 // haircut that did not happen; nothing is projected for them.
 export type RecurringState='pago'|'parcial'|'pendente'|'atrasado'|'pulado';
 export interface RecurringMonth{recurrence:Recorrencia;state:RecurringState;dueMonth:string;due:string;value:number;paid:number;entries:Lancamento[];projected?:Lancamento}
-export const recurringDueMonth=(r:Pick<Recorrencia,'referenciaAnterior'>,month:string)=>r.referenciaAnterior?shiftMonth(month,1):month;
+// Com `referenciaSeguinte` (receita) a receita de um mês é a recebida no mês anterior.
+export const recurringDueMonth=(r:Pick<Recorrencia,'referenciaAnterior'|'referenciaSeguinte'|'tipo'>,month:string)=>r.referenciaAnterior?shiftMonth(month,1):r.referenciaSeguinte&&r.tipo==='receita'?shiftMonth(month,-1):month;
 const occurrenceOf=(r:Recorrencia,e:Lancamento,dueMonth:string,cards:readonly Cartao[])=>{
  const original=e.parcial?.dataPrevista??e.dataPrevista;
  if(original)return original.slice(0,7)===dueMonth;
  const card=r.cartaoId?cards.find(c=>c.id===r.cartaoId):undefined;
- if(card&&e.cartaoId===r.cartaoId&&e.faturaMes)return e.faturaMes===invoiceMonth(dueDate(dueMonth,r.dia),card);
+ if(card&&e.cartaoId===r.cartaoId&&e.faturaMes)return e.faturaMes===invoiceMonth(recurrenceDue(dueMonth,r),card);
  return e.data.slice(0,7)===dueMonth;
 };
 export function recurringMonth(r:Recorrencia,month:string,entries:readonly Lancamento[],today:string,cards:readonly Cartao[]=[]):RecurringMonth|null{
  const dueMonth=recurringDueMonth(r,month);
  if(!r.ativa||r.inicio.slice(0,7)>dueMonth)return null;
- const due=dueDate(dueMonth,r.dia);
+ const due=recurrenceDue(dueMonth,r);
  const stored=entries.filter(e=>e.contaId===r.contaId&&e.recorrenciaId===r.id&&occurrenceOf(r,e,dueMonth,cards));
  const projected=projectRecurrences(dueMonth,r.contaId??'',[r],[...entries],[...cards])[0];
  const paid=stored.filter(e=>e.status==='confirmado').reduce((s,e)=>s+e.valorCentavos,0);
