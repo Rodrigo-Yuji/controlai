@@ -28,3 +28,11 @@ test('a skipped month is not projected and can be undone',()=>{
  const s=recurringSummary([row,recurringMonth(base,'2026-11',[entry({})],'2026-11-20')!,recurringMonth({...base,id:4},'2026-11',[],'2026-11-20')!]);
  assert.deepEqual(s,{total:3,pagos:1,pendentes:0,atrasados:1,pulados:1,faltaCentavos:10000});
 });
+import {lastWeekday,projectRecurrences as projectForTest} from './finance.ts';
+import {recurringDueMonth as dueMonthForTest} from './recurring-status.ts';
+test('last weekday of the month and income for the next month',()=>{
+ assert.equal(lastWeekday('2026-11',5),'2026-11-27');assert.equal(lastWeekday('2026-12',5),'2026-12-25');assert.equal(lastWeekday('2026-10',6),'2026-10-31');
+ const va={id:9,contaId:'c',descricao:'VA',valorCentavos:80000,categoria:'Salário',natureza:'fixo',tipo:'receita',inicio:'2026-10-30',dia:30,ativa:true,ultimoDiaSemana:5,referenciaSeguinte:true} as never;
+ const [p]=projectForTest('2026-11','c',[va],[]);
+ assert.equal(p.data,'2026-11-27');assert.equal(p.competencia,'2026-12');assert.equal(dueMonthForTest(va,'2026-12'),'2026-11');
+});

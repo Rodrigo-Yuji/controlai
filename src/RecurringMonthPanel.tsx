@@ -31,7 +31,7 @@ export default function RecurringMonthPanel({recurrences,entries,month,cards,onP
   </div>
   <div className="recurring-rows">{sorted(list).map(row=>{const r=row.recurrence,payTarget=row.projected??row.entries.find(e=>e.status==='previsto');return <div className={`recurring-row ${row.state}`} key={r.id}>
    <span className="recurring-dot" aria-hidden="true"/>
-   <div className="recurring-body"><strong>{r.descricao}</strong><small>{r.referenciaAnterior?`Conta de ${monthLabel(month)} · `:''}vence {dataBR(row.due).slice(0,5)} · {r.categoria}{row.state==='parcial'?` · pago ${moeda(row.paid)}`:''}</small></div>
+   <div className="recurring-body"><strong>{r.descricao}</strong><small>{r.referenciaAnterior?`Conta de ${monthLabel(month)} · `:r.referenciaSeguinte&&r.tipo==='receita'?`Para ${monthLabel(month)} · `:''}vence {dataBR(row.due).slice(0,5)} · {r.categoria}{row.state==='parcial'?` · pago ${moeda(row.paid)}`:''}</small></div>
    <div className="recurring-side"><strong>{moeda(row.value)}</strong><span className={`recurring-state ${row.state}`}>{STATE_LABEL[row.state][income?1:0]}</span></div>
    <div className="recurring-actions">
     {payTarget&&<button type="button" className="recurring-pay" disabled={busy} onClick={()=>onPay(payTarget)}>{income?'Receber':'Pagar'}</button>}

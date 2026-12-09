@@ -13,3 +13,25 @@ export function statementMatches(row:StatementRow,entries:Lancamento[]){return e
 export interface ReconcileChoice{row:StatementRow;action:'novo'|'vincular'|'ignorar';target?:{id:number;date:string;expectedAmount?:number};category:string}
 export async function reconcile(db:Database,accountId:string,choices:ReconcileChoice[]){return db.transaction([db.contas,db.lancamentos,db.categorias,db.recorrencias,db.fechamentos],async tx=>{const account=await tx.contas.get(accountId);if(!account)throw Error('Conta não encontrada.');const rec=await tx.recorrencias.where('contaId').equals(accountId).toArray();const categories=await tx.categorias.where('contaId').equals(accountId).toArray();let imported=0;const claimed=new Set<string>();for(const choice of choices){if(choice.action==='ignorar')continue;const row=choice.row;const entries=await tx.lancamentos.where('contaId').equals(accountId).toArray();if(entries.some(e=>e.extratoIds?.includes(row.key)))continue;await ensureOpenMonth(tx,accountId,row.date);if(choice.action==='novo'){if(row.invoicePayment)throw Error('Pague a fatura na seção Cartões e vincule ao extrato. Não crie uma segunda despesa pelo pagamento.');const category=categories.find(c=>c.tipo===row.type&&c.nome===choice.category);if(!category)throw Error('Selecione uma categoria válida.');await tx.lancamentos.add({contaId:accountId,descricao:row.description,data:row.date,valorCentavos:row.amount,tipo:row.type,natureza:category.natureza,categoria:category.nome,status:'confirmado',extratoIds:[row.key]});}else{if(!choice.target)throw Error('Selecione o lançamento correspondente.');const identity=choice.target.id+':'+choice.target.date;if(claimed.has(identity))throw Error('Cada movimento do arquivo precisa de um lançamento distinto. Revise os vínculos repetidos.');claimed.add(identity);const target=choice.target.id>0?entries.find(e=>e.id===choice.target!.id):projectRecurrences(choice.target.date.slice(0,7),accountId,rec,entries,account.cartoes).find(e=>e.id===choice.target!.id&&e.data===choice.target!.date);if(!target||target.tipo!==row.type||target.data!==choice.target.date||target.valorCentavos!==(choice.target.expectedAmount??row.amount)||target.status==='confirmado'&&target.valorCentavos!==row.amount||target.valorCentavos<row.amount||target.gestao)throw Error('O lançamento mudou ou exige acerto pela seção original. Atualize a conciliação.');await ensureOpenMonth(tx,accountId,target.data);if(target.status==='previsto'){const beforeIds=new Set(entries.map(e=>e.id));await recordPartialPaymentIn(tx,accountId,target,row.amount,row.date);const refreshed=await tx.lancamentos.where('contaId').equals(accountId).toArray();const paid=refreshed.find(e=>e.status==='confirmado'&&e.valorCentavos===row.amount&&((target.id??0)>0&&e.id===target.id||!beforeIds.has(e.id)));if(!paid)throw Error('Não foi possível identificar o pagamento conciliado.');await tx.lancamentos.update(paid.id!,{extratoIds:[...(paid.extratoIds??[]),row.key]});}else await tx.lancamentos.update(target.id!,{extratoIds:[...(target.extratoIds??[]),row.key]});}imported++;}return imported;});}
 export const defaultStatementCategory=(row:StatementRow,categories:Categoria[])=>suggestCategory(row.description,row.type,categories);
+// Movimento entre a conta e uma caixinha do banco (ex.: aplicação/resgate RDB do Nubank).
+// Não é gasto nem receita: no app ele é Guardar/Resgatar em Reservas.
+export const isBoxMove=(description:string)=>/\b(rdb|cdb|caixinha|aplica[cç][aã]o|resgate|porquinho|cofrinho)\b/i.test(description);
+// Saldo informado pelo banco no OFX (<LEDGERBAL>: BALAMT na data DTASOF).
+export function statementBalance(text:string):{date:string;balance:number}|null{
+ const block=text.match(/<LEDGERBAL>([\s\S]*?)(?:<\/LEDGERBAL>|$)/i)?.[1];if(!block)return null;
+ const amount=money(block.match(/<BALAMT>([^<\r\n]*)/i)?.[1].trim()??''),date=(block.match(/<DTASOF>(\d{8})/i)?.[1]??'').replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3');
+ return amount===null||!validDate(date)?null:{date,balance:amount};
+}
+const nextDay=(date:string)=>new Date(Date.parse(date+'T12:00:00Z')+86400000).toISOString().slice(0,10);
+// Saldo do banco no fim de cada dia, voltando a partir do saldo final do extrato.
+export function dailyBankBalances(rows:readonly StatementRow[],end:{date:string;balance:number}){
+ if(!rows.length)return [];
+ const signed=(r:StatementRow)=>r.type==='receita'?r.amount:-r.amount,days:{date:string;bank:number}[]=[];
+ for(let day=rows.reduce((m,r)=>r.date<m?r.date:m,rows[0].date);day<=end.date&&days.length<400;day=nextDay(day))days.push({date:day,bank:end.balance-rows.filter(r=>r.date>day&&r.date<=end.date).reduce((s,r)=>s+signed(r),0)});
+ return days;
+}
+// Compara com o saldo do app por dia e marca os dias em que a diferença mudou.
+export function balanceComparison(days:readonly {date:string;bank:number}[],appAt:(date:string)=>number){
+ let previous:number|undefined;
+ return days.map(d=>{const app=appAt(d.date),diff=app-d.bank,changed=previous!==undefined&&diff!==previous;previous=diff;return {...d,app,diff,changed};});
+}
