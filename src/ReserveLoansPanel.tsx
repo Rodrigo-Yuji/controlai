@@ -10,7 +10,8 @@ import {MAIN_RESERVE,mainReserveName,boxBalance,boxName} from './reserve-boxes';
 const SETTLED_PREVIEW=3;
 // Loans taken from the couple's reserve. They never create an expense, so the
 // monthly variable budget is untouched; repayments go straight back to the reserve.
-export default function ReserveLoansPanel({account,reserves,defaultOpen}:{account:Conta;reserves:Reserva[];defaultOpen?:boolean}){
+// `readOnly`: visão do convidado, com os mesmos cards, observações e parcelas, sem registrar nem alterar nada.
+export default function ReserveLoansPanel({account,reserves,defaultOpen,readOnly}:{account:Conta;reserves:Reserva[];defaultOpen?:boolean;readOnly?:boolean}){
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [person,setPerson]=useState(''),[value,setValue]=useState(''),[date,setDate]=useState(hoje()),[note,setNote]=useState(''),[before,setBefore]=useState(false);
  const [split,setSplit]=useState(false),[splitCount,setSplitCount]=useState('8'),[splitFirst,setSplitFirst]=useState('');
@@ -61,8 +62,8 @@ export default function ReserveLoansPanel({account,reserves,defaultOpen}:{accoun
      {late.parcelas>0&&<small className="loan-late" role="status">⚠ {late.parcelas} parcela{late.parcelas===1?' atrasada':'s atrasadas'} · {moeda(late.centavos)} desde {dataBR(late.desde!)}</small>}
      {loan.parcelamento&&<details className="loan-installments"><summary>Ver parcelas</summary><ol>{plan.map(p=><li key={p.numero} className={p.status}><span>{p.numero}/{plan.length} · {dataBR(p.vencimento)}</span><span>{moeda(p.valorCentavos)}{p.status==='parcial'||(p.status==='atrasada'&&p.pagoCentavos>0)?` (pago ${moeda(p.pagoCentavos)})`:''}</span><span className="installment-status">{INSTALLMENT_LABEL[p.status]}</span></li>)}</ol></details>}
      {loan.observacao&&<NoteText className="card-note" text={loan.observacao}/>}
-     {loan.devolucoes.map(r=><small key={r.id}>{r.valorCentavos>0?`Devolução de ${moeda(r.valorCentavos)}`:'Valor extra'}{repaymentExtra(r)>0?` + acréscimo de ${moeda(repaymentExtra(r))}`:''} em {dataBR(r.data)} <button type="button" className="textbutton" onClick={()=>void deleteRepayment(loan.id,r.id)}>Excluir devolução</button></small>)}
-     {moving===loan.id?<form className="fields" onSubmit={e=>void moveLoan(e,loan.id)}>
+     {loan.devolucoes.map(r=><small key={r.id}>{r.valorCentavos>0?`Devolução de ${moeda(r.valorCentavos)}`:'Valor extra'}{repaymentExtra(r)>0?` + acréscimo de ${moeda(repaymentExtra(r))}`:''} em {dataBR(r.data)}{!readOnly&&<> <button type="button" className="textbutton" onClick={()=>void deleteRepayment(loan.id,r.id)}>Excluir devolução</button></>}</small>)}
+     {readOnly?null:moving===loan.id?<form className="fields" onSubmit={e=>void moveLoan(e,loan.id)}>
       <label>Reserva deste empréstimo<select value={moveTo} onChange={e=>setMoveTo(e.target.value)}><option value={MAIN_RESERVE}>{mainReserveName(account)}</option>{boxes.map(c=><option key={c.id} value={c.id}>{c.nome}</option>)}</select><small>O empréstimo e as devoluções já registradas passam para a reserva escolhida.</small></label>
       <button className="primary">Salvar reserva</button>
       <button type="button" className="secondary" onClick={()=>{setMoving(null);setError('');}}>Cancelar</button>
@@ -85,10 +86,10 @@ export default function ReserveLoansPanel({account,reserves,defaultOpen}:{accoun
      </div>}
     </div></div>;};
  return <details className="panel couple-budget collapsible-panel" open={defaultOpen}><summary>Empréstimos da reserva</summary>
-  <p className="muted">Registre dinheiro da reserva emprestado a familiares. O valor sai da reserva sem virar despesa, então não consome o orçamento variável nem entra nos relatórios de gastos. Quando a pessoa devolver, registre a devolução: o valor volta direto para a reserva.</p>
-  <p>{boxes.length>0?`Disponível em ${boxName(account,source)}`:'Reserva disponível'}: <strong>{moeda(reserveBalance)}</strong> · Em aberto com terceiros: <strong>{moeda(outstanding)}</strong></p>
+  {readOnly?<p className="muted">Dinheiro da reserva emprestado a outras pessoas. Abra cada pessoa para ver os empréstimos, as devoluções, as observações e as parcelas.</p>:<p className="muted">Registre dinheiro da reserva emprestado a familiares. O valor sai da reserva sem virar despesa, então não consome o orçamento variável nem entra nos relatórios de gastos. Quando a pessoa devolver, registre a devolução: o valor volta direto para a reserva.</p>}
+  <p>{!readOnly&&<>{boxes.length>0?`Disponível em ${boxName(account,source)}`:'Reserva disponível'}: <strong>{moeda(reserveBalance)}</strong> · </>}Em aberto com terceiros: <strong>{moeda(outstanding)}</strong></p>
   <fieldset disabled={busy} className="plain-fields">
-   <form className="fields" onSubmit={lend}>
+   {!readOnly&&<form className="fields" onSubmit={lend}>
     <label>Quem recebeu<input required list="reserve-loan-people" maxLength={MAX_LOAN_PERSON_LENGTH} value={person} onChange={e=>setPerson(e.target.value)} placeholder="Nome da pessoa"/></label>
     <datalist id="reserve-loan-people">{people.map(p=><option key={p.pessoa} value={p.pessoa}/>)}</datalist>
     {boxes.length>0&&<label>Sai de qual reserva<select value={source} onChange={e=>setLoanBoxChoice(e.target.value)}><option value={MAIN_RESERVE}>{mainReserveName(account)}</option>{boxes.map(c=><option key={c.id} value={c.id}>{c.nome}</option>)}</select><small>As devoluções voltam para esta mesma reserva. Disponível: {moeda(reserveBalance)}</small></label>}
@@ -99,7 +100,7 @@ export default function ReserveLoansPanel({account,reserves,defaultOpen}:{accoun
     <label>Observação (opcional)<textarea className="note-input" rows={2} maxLength={200} value={note} onChange={e=>setNote(e.target.value)}/></label>
     <label className="check loan-before"><input type="checkbox" checked={before} onChange={e=>setBefore(e.target.checked)}/><span>Emprestado antes de usar o ControlAI<small>Registra só a dívida, sem tirar da reserva. As devoluções entram na reserva normalmente.</small></span></label>
     <button className="primary" disabled={!before&&reserveBalance<=0}>{before?'Registrar empréstimo antigo':'Registrar empréstimo'}</button>
-   </form>
+   </form>}
    {loans.length>0&&<div className="loan-counts">{lateCount>0&&<span className="loan-badge late">{lateCount} atrasado{lateCount===1?'':'s'}</span>}<span className="loan-badge open">{openCount} em aberto</span><span className="loan-badge settled">{loans.length-openCount} quitado{loans.length-openCount===1?'':'s'}</span></div>}
    {people.length===0?<p className="muted">Nenhum empréstimo registrado.</p>:people.map(p=>{const personLate=p.emprestimos.reduce((s,l)=>s+loanLateness(l,today).centavos,0),open=p.emprestimos.filter(l=>loanOutstanding(l)>0),settled=p.emprestimos.filter(l=>loanOutstanding(l)<=0),all=showAll.has(p.pessoa),visible=all?settled:settled.slice(0,SETTLED_PREVIEW);return <details className={`panel loan-person ${p.pendenteCentavos>0?'open':'settled'}`} key={p.pessoa}>
     <summary className="loan-person-summary"><span className="loan-person-main"><strong>{p.pessoa}</strong><small>{open.length} em aberto · {settled.length} quitado{settled.length===1?'':'s'}{personLate>0?` · ${moeda(personLate)} atrasado`:''}</small></span><span className="loan-person-side">{p.pendenteCentavos>0?<><strong className="red">{moeda(p.pendenteCentavos)}</strong><LoanBadge remaining={p.pendenteCentavos} repaid={p.devolvidoCentavos} late={personLate>0}/></>:<LoanBadge remaining={0} repaid={p.devolvidoCentavos}/>}</span></summary>
