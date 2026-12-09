@@ -17,7 +17,7 @@ export default function InstallmentsList({entries,cards,onRemove}:{entries:Lanca
   {!list.length&&<p className="muted">{view==='ativas'?'Nenhuma compra parcelada em aberto.':'Nenhuma compra quitada ainda.'}</p>}
   <div className="installments-list">{list.map(g=>{const pct=Math.round(g.pagas/Math.max(1,g.total)*100);return <div className={`installment-card${g.atrasadas?' late':''}${g.falta<=0?' done':''}`} key={g.grupo}>
    <div className="installment-head"><strong>{g.nome}</strong>{g.falta>0&&<button type="button" className="iconbutton" title="Remover parcelas previstas" aria-label={`Remover parcelas previstas de ${g.nome}`} onClick={()=>onRemove(g.grupo)}><Trash2 size={15}/></button>}</div>
-   <small className="installment-meta">{g.cartao?`${g.cartao} · `:''}{g.total}× de {moeda(g.parcela)} · total {moeda(g.valorTotal)}</small>
+   <small className="installment-meta">{g.cartao?`${g.cartao} · `:''}{g.total}× de {moeda(g.parcela)} · {g.registradas<g.total?'restante':'total'} {moeda(g.valorTotal)}</small>
    <div className="installment-progress" aria-label={`${g.pagas} de ${g.total} pagas`}><span style={{width:`${pct}%`}}/></div>
    <div className="installment-foot"><span><b>{g.pagas}</b> de {g.total} pagas{g.registradas<g.total?` · ${g.registradas} registradas`:''}</span>{g.falta>0?<span>Falta <b className="red">{moeda(g.falta)}</b></span>:<span className="green">✓ Quitada</span>}</div>
    {g.proxima&&<small className={`installment-next${g.atrasadas?' late':''}`}>{g.atrasadas?`⚠ ${g.atrasadas} atrasada${g.atrasadas===1?'':'s'} · `:''}Próxima: {g.proxima.parcela?.numero}/{g.total} em {dataBR(g.proxima.data)} · termina em {monthLabel(g.ultima)}</small>}

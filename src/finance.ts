@@ -19,7 +19,7 @@ export function projectRecurrences(month:string,accountId:string,recurrences:Rec
 export function matchesEntry(entry:Lancamento,query:string,status:'todos'|'previsto'|'confirmado',cardId=''){
  const text=`${entry.descricao} ${entry.observacao??''} ${entry.categoria} ${(entry.valorCentavos/100).toFixed(2)} ${(entry.valorCentavos/100).toFixed(2).replace('.',',')} ${moeda(entry.valorCentavos)}`.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ');
  const needle=query.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
- return (status==='todos'||entry.status===status)&&(!cardId||entry.cartaoId===cardId)&&text.includes(needle);
+ return (status==='todos'||entry.status===status)&&(!cardId||(cardId==='*'?Boolean(entry.cartaoId):cardId==='-'?!entry.cartaoId:entry.cartaoId===cardId))&&text.includes(needle);
 }
 
 // Numeric IDs are allocated at insertion and preserved by edits, backups and sync.
