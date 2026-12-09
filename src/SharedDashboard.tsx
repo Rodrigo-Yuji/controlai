@@ -3,6 +3,7 @@ import {separateBoxIds} from './reserve-boxes';
 import PeopleMonthSummary from './PeopleMonthSummary';
 import GuestYou from './GuestYou';
 import ReservesSummary from './ReservesSummary';
+import ReserveLoansPanel from './ReserveLoansPanel';
 import type {ViewerIdentity} from './viewer-identity';
 import InsightsPanel from './InsightsPanel';
 import MarketPurchases,{MarketPeopleSummary} from './MarketPurchases';
@@ -29,5 +30,5 @@ export default function SharedDashboard({snapshot,month,tab,onEntries,identity=n
  const pending=<section className="panel pending-home"><h3>Pendências e previsão de saldo</h3><InsightsPanel account={account} entries={snapshot.lancamentos} recurrences={snapshot.recorrencias} reserves={snapshot.reservas} month={month}/></section>;
  const plan=snapshot.configuracoes[0]&&<section className="panel"><h3>Planejamento salvo</h3>{(()=>{const config=snapshot.configuracoes[0],saved=config.planejamentos?.find(p=>p.mes===month);return saved?<p>Travado · Base: {moeda(saved.baseCentavos)} · Fixos: {moeda(saved.fixosCentavos)} · Variáveis: {moeda(saved.variaveisCentavos)} · Reserva: {moeda(saved.reservaCentavos)}</p>:<p>Fixos: {config.fixos}% · Variáveis: {config.variaveis}% · Reserva: {config.reserva}%</p>;})()}</section>;
  if(gestora)return <><GuestYou snapshot={snapshot} month={month} identity={identity}/>{pending}{balance}{overview}<PeopleMonthSummary account={account} entries={snapshot.lancamentos} month={month} title="Pessoas e contribuições"/><section className="panel management management-markets"><h3>Mercado e acertos</h3><MarketPeopleSummary account={account} entries={snapshot.lancamentos} month={month}/><MarketPurchases account={account} entries={snapshot.lancamentos} month={month}/></section><GuestReports snapshot={snapshot} month={month}/>{list}{plan}</>;
- return <><GuestWeekly snapshot={snapshot} month={month}/>{balance}{overview}<ReservesSummary guest account={account} reserves={snapshot.reservas} month={month}/><GuestReports snapshot={snapshot} month={month}/>{pending}{list}<PersonalFundsReport balances={personalBalances(account,month+'-31')} names={names} period={month}/>{plan}</>;
+ return <><GuestWeekly snapshot={snapshot} month={month}/>{balance}{overview}<ReservesSummary guest account={account} reserves={snapshot.reservas} month={month}/>{(account.emprestimosReserva?.length??0)>0&&<ReserveLoansPanel readOnly account={account} reserves={snapshot.reservas}/>}<GuestReports snapshot={snapshot} month={month}/>{pending}{list}<PersonalFundsReport balances={personalBalances(account,month+'-31')} names={names} period={month}/>{plan}</>;
 }
