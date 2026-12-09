@@ -169,10 +169,10 @@ function App({openLogin=false}:{openLogin?:boolean}) {
   const planoTravado=config?.planejamentos?.find(p=>p.mes===mes);
   const reservas=useLiveQuery(()=>db.reservas.where('contaId').equals(contaId).toArray(),[contaId]) ?? [];
   const [backupState,setBackupState]=useState(readBackupState);
-  // Caixinha da fatura: guarda as compras no cartão ainda não pagas e devolve ao pagar.
-  useEffect(()=>{if(!contaAtual?.cartoes?.some(c=>c.caixinhaId))return;void syncCardBoxes(db,contaId,hoje()).catch(()=>undefined);},[registros,reservas,contaAtual,contaId]);
   const categorias=useLiveQuery(()=>db.categorias.where('contaId').equals(contaId).toArray(),[contaId]) ?? emptyLists.categorias;
   const recorrencias=useLiveQuery(()=>db.recorrencias.where('contaId').equals(contaId).toArray(),[contaId]) ?? emptyLists.recorrencias;
+  // Caixinha da fatura: guarda as compras no cartão ainda não pagas e devolve ao pagar.
+  useEffect(()=>{if(!contaAtual?.cartoes?.some(c=>c.caixinhaId))return;void syncCardBoxes(db,contaId,hoje()).catch(()=>undefined);},[registros,reservas,recorrencias,contaAtual,contaId]);
   const salario=useLiveQuery(()=>db.salarios.get(`${contaId}:1`),[contaId]);
   const salario2=useLiveQuery(()=>db.salarios.get(`${contaId}:2`),[contaId]);
   useEffect(()=>{if(!isGestora||categoryMigrations.current.has(contaId))return;const needs=categorias.some(c=>c.tipo==='receita'&&c.nome==='Contribuições')||registros.some(e=>(e.gestao?.tipo==='contribuicao'&&e.categoria!=='Contribuição')||(['compraMercado','repasseMercado'].includes(e.gestao?.tipo??'')&&e.categoria!=='Mercado'))||recorrencias.some(r=>r.tipo==='receita'&&r.categoria==='Contribuições');if(!needs)return;categoryMigrations.current.add(contaId);normalizeGestoraCategories(db,contaId).catch(error=>console.error('Falha ao atualizar categorias da gestora',error)).finally(()=>categoryMigrations.current.delete(contaId));},[isGestora,contaId,categorias,registros,recorrencias]);
