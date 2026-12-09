@@ -1,6 +1,6 @@
 import {hoje} from './utils.ts';
 import type { Lancamento } from './db.ts';
-import { isMonthlyCommitment, prepaidMonth } from './budget.ts';
+import {spendingDate, isMonthlyCommitment, prepaidMonth } from './budget.ts';
 const iso = (date: Date) => date.toISOString().slice(0,10);
 const advance = (date: Date, days: number) => new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()+days));
 // Salary-payment convention: Saturdays count; Sundays and fixed national
@@ -31,7 +31,7 @@ export function payCycleWeeks(month:string, entries:Lancamento[], budgetCentavos
   for(let current=new Date(`${start}T00:00:00Z`);iso(current)<=end;) {
     const inicio=iso(current),sunday=iso(advance(current,(7-current.getUTCDay())%7)),fim=sunday<end?sunday:end;
     // Pagamento adiantado (referência posterior) sai da semana em que foi pago e entra na primeira semana do ciclo de referência.
-    const gasto=entries.filter(entry=>{if(entry.status!=='confirmado'||entry.tipo!=='despesa'||isMonthlyCommitment(entry))return false;const prepaid=prepaidMonth(entry);return prepaid?prepaid===month&&!weeks.length:entry.data>=inicio&&entry.data<=fim;}).reduce((sum,entry)=>sum+entry.valorCentavos,0);
+    const gasto=entries.filter(entry=>{const date=spendingDate(entry);if(!date||isMonthlyCommitment(entry))return false;const prepaid=entry.cartaoId?undefined:prepaidMonth(entry);return prepaid?prepaid===month&&!weeks.length:date>=inicio&&date<=fim;}).reduce((sum,entry)=>sum+entry.valorCentavos,0);
     weeks.push({inicio,fim,gasto,limite:0,limiteBase:0,saldoAnterior:0,excessoAnterior:0});
     current=advance(new Date(`${fim}T00:00:00Z`),1);
   }

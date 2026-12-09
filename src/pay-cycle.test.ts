@@ -82,3 +82,12 @@ test('a forecast paid early counts in the cycle of its original due month',()=>{
  // Paga com atraso (vencimento anterior) continua na semana do pagamento.
  assert.equal(payCycleWeeks('2026-11',[entry('2026-11-20',{dataPrevista:'2026-10-25'})],100000,'2026-11-28').semanas.reduce((s,w)=>s+w.gasto,0),1000);
 });
+test('card purchases count in the week of the purchase, before and after paying the invoice',()=>{
+ const forecast=entry('2026-12-10',{id:7,status:'previsto',cartaoId:'nu',faturaMes:'2027-01'});
+ const paid=entry('2027-01-16',{id:7,status:'confirmado',cartaoId:'nu',faturaMes:'2027-01',dataPrevista:'2026-12-10'});
+ const week=(list:Lancamento[])=>payCycleWeeks('2026-12',list,100000,'2026-12-20').semanas.find(w=>w.inicio<='2026-12-10'&&w.fim>='2026-12-10')!.gasto;
+ assert.equal(week([forecast]),1000);
+ assert.equal(week([paid]),1000);
+ assert.equal(payCycleWeeks('2027-01',[paid],100000,'2027-01-20').semanas.reduce((s,w)=>s+w.gasto,0),0);
+ assert.equal(week([entry('2026-12-10',{status:'previsto'})]),0);
+});
