@@ -22,8 +22,9 @@ export function recurringMonth(r:Recorrencia,month:string,entries:readonly Lanca
  const due=recurrenceDue(dueMonth,r);
  const stored=entries.filter(e=>e.contaId===r.contaId&&e.recorrenciaId===r.id&&occurrenceOf(r,e,dueMonth,cards));
  const projected=projectRecurrences(dueMonth,r.contaId??'',[r],[...entries],[...cards])[0];
- const paid=stored.filter(e=>e.status==='confirmado').reduce((s,e)=>s+e.valorCentavos,0);
- const open=stored.filter(e=>e.status==='previsto');
+ // Pago no cartão: a conta está paga, só falta a fatura (que segue prevista no cartão).
+ const paid=stored.filter(e=>e.status==='confirmado'||e.pagoNoCartao).reduce((s,e)=>s+e.valorCentavos,0);
+ const open=stored.filter(e=>e.status==='previsto'&&!e.pagoNoCartao);
  const value=projected?projected.valorCentavos:paid+open.reduce((s,e)=>s+e.valorCentavos,0);
  if(r.pulados?.includes(dueMonth)&&!stored.length)return {recurrence:r,state:'pulado',dueMonth,due,value:r.valorCentavos,paid:0,entries:[]};
  const pending=Boolean(projected)||open.length>0;

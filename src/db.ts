@@ -1,7 +1,7 @@
 export type Tipo = 'receita' | 'despesa';
 export type Natureza = 'fixo' | 'variavel';
 export type Status = 'previsto' | 'confirmado';
-export interface Lancamento {estorno?:true; competencia?:string; horario?:string; dataPrevista?:string; extratoIds?:string[];solicitacaoId?:string;  contaId?: string; id?: number; descricao: string; valorCentavos: number; tipo: Tipo; natureza: Natureza; categoria: string; data: string; status: Status; observacao?: string; origemImportacao?: string; grupoRecorrencia?: string; recorrenciaId?: number; parcela?: Parcela; cartaoId?:string; faturaMes?:string; gestao?:MovimentoGestao; parcial?:{grupo:string;papel:'saldo'|'pagamento';dataPrevista:string}; }
+export interface Lancamento {estorno?:true; pagoNoCartao?:true; competencia?:string; horario?:string; dataPrevista?:string; extratoIds?:string[];solicitacaoId?:string;  contaId?: string; id?: number; descricao: string; valorCentavos: number; tipo: Tipo; natureza: Natureza; categoria: string; data: string; status: Status; observacao?: string; origemImportacao?: string; grupoRecorrencia?: string; recorrenciaId?: number; parcela?: Parcela; cartaoId?:string; faturaMes?:string; gestao?:MovimentoGestao; parcial?:{grupo:string;papel:'saldo'|'pagamento';dataPrevista:string}; }
 export interface Categoria { contaId?: string; id?: number; nome: string; tipo: Tipo; natureza: Natureza; }
 export interface Recorrencia { contaId?: string; id?: number; descricao: string; valorCentavos: number; categoria: string; natureza: Natureza; tipo: Tipo; inicio: string; dia: number; ativa: boolean; observacao?: string; cartaoId?:string; referenciaAnterior?: boolean; referenciaSeguinte?: boolean; ultimoDiaSemana?: number; pulados?: string[]; }
 export interface Salario { id: string; contaId?: string; titular?: string; liquido: number; refeicao: number; beneficio: number; adicional: number; }
@@ -16,7 +16,7 @@ export interface ParcelamentoEmprestimo { parcelas: number; primeiroVencimento: 
 export interface Fechamento { id: string; contaId: string; mes: string; fechadoEm: string; }
 export interface Parcela { grupo: string; numero: number; total: number; }
 export type TipoConta='solo'|'casal'|'gestora';
-export interface Cartao {id:string;nome:string;fechamento:number;vencimento:number;pessoaId?:string;arquivado?:boolean;caixinhaId?:string}
+export interface Cartao {id:string;nome:string;fechamento:number;vencimento:number;pessoaId?:string;arquivado?:boolean;caixinhaId?:string;separadoAte?:string}
 export interface PessoaGestora {id:string;nome:string;inicioMes:string;fimMes?:string;contribuicoes:{desde:string;valorCentavos:number}[]}
 export interface ItemMercado {id:string;descricao:string;pessoaId:string;valorCentavos:number}
 export interface CompraMercado {solicitacaoId?:string;categoria?:string;natureza?:Natureza;observacao?:string;id:string;descricao:string;data:string;cartaoId?:string;pagadorPessoaId?:string;faturaMes?:string;totalCentavos:number;itens:ItemMercado[]}
