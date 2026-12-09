@@ -20,6 +20,8 @@ export const normalizePerson=(name:string)=>name.replace(/\s+/g,' ').trim();
 export const personKey=(name:string)=>normalizePerson(name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 export const loanRepaid=(loan:EmprestimoReserva)=>loan.devolucoes.reduce((sum,r)=>sum+r.valorCentavos,0);
 export const loanOutstanding=(loan:EmprestimoReserva)=>loan.valorCentavos-loanRepaid(loan);
+// Quanto está com terceiros (empréstimos em aberto). Com `box`, só os que saíram daquela reserva ('' = principal).
+export const lentOutstanding=(loans:readonly EmprestimoReserva[]=[],box?:string)=>loans.filter(l=>box===undefined||(l.caixinhaId??'')===box).reduce((sum,l)=>sum+Math.max(0,loanOutstanding(l)),0);
 // Extra paid on top of the amount lent (a thank-you or interest). It also goes to the reserve.
 export const repaymentExtra=(r:DevolucaoEmprestimo)=>r.acrescimoCentavos??0;
 export const repaymentTotal=(r:DevolucaoEmprestimo)=>r.valorCentavos+repaymentExtra(r);

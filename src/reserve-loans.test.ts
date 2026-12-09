@@ -5,7 +5,7 @@ import {createSqliteDatabase,type SqlDriver} from './storage/sqlite.ts';
 import {registeredBalance} from './account-balance.ts';
 import {validateSnapshot} from './sync/snapshot.ts';
 import {validateManagement} from './management.ts';
-import {addMonths,installmentSchedule,loanInstallments,loanLateness,nextInstallment,setLoanInstallments,lendFromReserve,registerLoanRepayment,removeLoan,removeLoanRepayment,loansByPerson,loanOutstanding,netLent,reserveStaysNonNegative,totalOutstanding,validateReserveLoans} from './reserve-loans.ts';
+import {lentOutstanding,addMonths,installmentSchedule,loanInstallments,loanLateness,nextInstallment,setLoanInstallments,lendFromReserve,registerLoanRepayment,removeLoan,removeLoanRepayment,loansByPerson,loanOutstanding,netLent,reserveStaysNonNegative,totalOutstanding,validateReserveLoans} from './reserve-loans.ts';
 import type {Conta,EmprestimoReserva,Lancamento} from './db.ts';
 function device(){const raw=new DatabaseSync(':memory:');const driver:SqlDriver={all:async(sql,v=[])=>raw.prepare(sql).all(...v),run:async(sql,v=[])=>{const r=raw.prepare(sql).run(...v);return {changes:Number(r.changes),lastId:Number(r.lastInsertRowid)};},begin:async()=>{raw.exec('BEGIN IMMEDIATE');},commit:async()=>{raw.exec('COMMIT');},rollback:async()=>{raw.exec('ROLLBACK');}};return createSqliteDatabase(async()=>driver);}
 const ids=()=>{let n=0;return ()=>`id${++n}`;};
@@ -175,4 +175,9 @@ test('installment plans are validated and can be added or removed later',async()
  await setLoanInstallments(db,'A',loan.id,undefined);assert.equal('parcelamento' in (await db.contas.get('A'))!.emprestimosReserva![0],false);
  const account=(await db.contas.get('A'))!;
  assert.throws(()=>validateReserveLoans({...account,emprestimosReserva:[{...loan,parcelamento:{parcelas:2.5,primeiroVencimento:'2026-12-03'}}]}),/parcelas/);
+});
+test('outstanding with third parties sums open loans, by reserve or box',()=>{
+ const loan=(id:string,valor:number,devolvido:number,caixinhaId?:string)=>({id,pessoa:'Ana',data:'2026-11-01',valorCentavos:valor,devolucoes:devolvido?[{id:id+'d',data:'2026-11-10',valorCentavos:devolvido}]:[],...(caixinhaId?{caixinhaId}:{})}) as never;
+ const loans=[loan('a',10000,4000),loan('b',5000,5000),loan('c',20000,0,'box1')];
+ assert.equal(lentOutstanding(loans),26000);assert.equal(lentOutstanding(loans,''),6000);assert.equal(lentOutstanding(loans,'box1'),20000);assert.equal(lentOutstanding([]),0);
 });
