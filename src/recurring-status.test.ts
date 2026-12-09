@@ -36,3 +36,9 @@ test('last weekday of the month and income for the next month',()=>{
  const [p]=projectForTest('2026-11','c',[va],[]);
  assert.equal(p.data,'2026-11-27');assert.equal(p.competencia,'2026-12');assert.equal(dueMonthForTest(va,'2026-12'),'2026-11');
 });
+test('a card recurrence is only late after its invoice is due',()=>{
+ const card={id:'nu',nome:'Nubank',fechamento:9,vencimento:16};
+ const r={id:3,contaId:'c',descricao:'Streaming',valorCentavos:5590,categoria:'Lazer',natureza:'fixo',tipo:'despesa',inicio:'2026-12-02',dia:2,ativa:true,cartaoId:'nu'} as never;
+ assert.equal(recurringMonth(r,'2026-12',[],'2026-12-09',[card])?.state,'pendente');
+ assert.equal(recurringMonth(r,'2026-12',[],'2026-12-17',[card])?.state,'atrasado');
+});

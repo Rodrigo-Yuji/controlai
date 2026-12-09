@@ -3,6 +3,7 @@ import {Pencil, Plus, Trash2} from 'lucide-react';
 import {db,type Cartao,type Lancamento,type Recorrencia} from './db';
 import {recurringMonth,recurringSummary,toggleSkip,type RecurringMonth,type RecurringState} from './recurring-status';
 import {dataBR,hoje,moeda} from './utils';
+import {entryInvoice,keptInBox} from './card-box';
 
 const MONTHS=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const monthLabel=(m:string)=>`${MONTHS[Number(m.slice(5,7))-1]}/${m.slice(0,4)}`;
@@ -29,12 +30,12 @@ export default function RecurringMonthPanel({recurrences,entries,month,cards,onP
    <div className="recurring-progress" aria-label={`${pct}% concluído`}><span style={{width:`${pct}%`}}/></div>
    <div className="recurring-chips">{s.atrasados>0&&<span className="rchip late">{s.atrasados} atrasada{s.atrasados===1?'':'s'}</span>}{s.pendentes>0&&<span className="rchip open">{s.pendentes} {income?'a receber':'a pagar'}</span>}{s.pagos>0&&<span className="rchip paid">{s.pagos} {income?'recebida':'paga'}{s.pagos===1?'':'s'}</span>}{s.pulados>0&&<span className="rchip skip">{s.pulados} pulada{s.pulados===1?'':'s'}</span>}{s.faltaCentavos>0&&<span className="rchip total">Faltam {moeda(s.faltaCentavos)}</span>}</div>
   </div>
-  <div className="recurring-rows">{sorted(list).map(row=>{const r=row.recurrence,payTarget=row.projected??row.entries.find(e=>e.status==='previsto');return <div className={`recurring-row ${row.state}`} key={r.id}>
+  <div className="recurring-rows">{sorted(list).map(row=>{const r=row.recurrence,payTarget=row.projected??row.entries.find(e=>e.status==='previsto'&&!e.pagoNoCartao);return <div className={`recurring-row ${row.state}`} key={r.id}>
    <span className="recurring-dot" aria-hidden="true"/>
-   <div className="recurring-body"><strong>{r.descricao}</strong><small>{r.referenciaAnterior?`Conta de ${monthLabel(month)} · `:r.referenciaSeguinte&&r.tipo==='receita'?`Para ${monthLabel(month)} · `:''}vence {dataBR(row.due).slice(0,5)} · {r.categoria}{row.state==='parcial'?` · pago ${moeda(row.paid)}`:''}</small></div>
+   <div className="recurring-body"><strong>{r.descricao}</strong><small>{r.referenciaAnterior?`Conta de ${monthLabel(month)} · `:r.referenciaSeguinte&&r.tipo==='receita'?`Para ${monthLabel(month)} · `:''}vence {dataBR(row.due).slice(0,5)} · {r.categoria}{row.state==='parcial'?` · pago ${moeda(row.paid)}`:''}</small>{(()=>{const onCard=row.entries.find(e=>e.pagoNoCartao&&e.cartaoId),cardEntry=payTarget?.cartaoId?payTarget:onCard,card=cardEntry?cards.find(c=>c.id===cardEntry.cartaoId):r.cartaoId?cards.find(c=>c.id===r.cartaoId):undefined;if(!card)return null;const open=cardEntry&&cardEntry.status==='previsto';return <span className="entry-chips">{onCard&&onCard.status==='previsto'&&<span className="entry-chip paid">Pago no cartão · falta a fatura</span>}<span className="entry-chip card">💳 {card.nome}{cardEntry?` · Fatura ${monthLabel(entryInvoice(card,cardEntry))}`:''}</span>{card.caixinhaId&&(open?keptInBox(card,cardEntry,today)?<span className="entry-chip kept">✓ Separado na caixinha</span>:<span className="entry-chip wait">Separa em {dataBR(cardEntry.data).slice(0,5)}</span>:row.state==='pago'&&<span className="entry-chip paid">Fatura paga</span>)}</span>;})()}</div>
    <div className="recurring-side"><strong>{moeda(row.value)}</strong><span className={`recurring-state ${row.state}`}>{STATE_LABEL[row.state][income?1:0]}</span></div>
    <div className="recurring-actions">
-    {payTarget&&<button type="button" className="recurring-pay" disabled={busy} onClick={()=>onPay(payTarget)}>{income?'Receber':'Pagar'}</button>}
+    {payTarget&&(payTarget.cartaoId&&cards.find(c=>c.id===payTarget.cartaoId)?.caixinhaId?<small className="recurring-card-hint" title="Pague pela fatura do cartão (Lançamentos → Cartões → Pagar fatura).">Paga na fatura</small>:<button type="button" className="recurring-pay" disabled={busy} onClick={()=>onPay(payTarget)}>{income?'Receber':'Pagar'}</button>)}
     {row.state==='pulado'?<button type="button" className="textbutton" disabled={busy} onClick={()=>void skip(row,false)}>Desfazer</button>:row.projected&&!row.entries.length&&<button type="button" className="textbutton" disabled={busy} title="Não vou pagar este mês" onClick={()=>void skip(row,true)}>Pular mês</button>}
     <button type="button" className="iconbutton" title="Editar recorrência" aria-label={`Editar recorrência ${r.descricao}`} onClick={()=>onEdit(r)}><Pencil size={15}/></button>
     <button type="button" className="iconbutton" title="Encerrar recorrência" aria-label={`Encerrar recorrência ${r.descricao}`} onClick={()=>onEnd(r)}><Trash2 size={15}/></button>
