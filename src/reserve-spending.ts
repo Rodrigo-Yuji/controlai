@@ -13,6 +13,7 @@ import type {Database} from './storage/types.ts';
 // the same amount the reserve drops. The spendable balance (total minus reserve)
 // stays the same.
 export const MAX_SPEND_DESCRIPTION=80;
+export const MAX_SPEND_NOTE=200;
 const positiveCents=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>0;
 
 export const isReserveSpending=(row:Pick<Reserva,'gasto'>)=>row.gasto===true;
@@ -30,15 +31,17 @@ export function reserveSpent(rows:readonly Pick<Reserva,'gasto'|'data'|'valorCen
 
 export function validateReserveRow(row:Reserva){
  validateBoxRow(row);
+ if(row.observacao!==undefined&&(typeof row.observacao!=='string'||row.observacao.length>MAX_SPEND_NOTE))throw Error('Observação do gasto da reserva inválida.');
  if(row.gasto===undefined)return;
  if(row.gasto!==true||!positiveCents(-row.valorCentavos))throw Error('Gasto da reserva com valor inválido.');
  if(row.categoria!==undefined&&(typeof row.categoria!=='string'||row.categoria.length>60))throw Error('Categoria do gasto da reserva inválida.');
 }
 
 type Store=Pick<Database,'transaction'|'contas'|'reservas'|'fechamentos'>;
-export interface NewReserveSpending{descricao:string;valorCentavos:number;data:string;categoria?:string;caixinhaId?:string}
+export interface NewReserveSpending{descricao:string;valorCentavos:number;data:string;categoria?:string;observacao?:string;caixinhaId?:string}
+const cleanNote=(value?:string)=>{const note=value?.trim()??'';if(note.length>MAX_SPEND_NOTE)throw Error(`A observação deve ter até ${MAX_SPEND_NOTE} caracteres.`);return note;};
 export async function spendFromReserve(db:Store,accountId:string,input:NewReserveSpending){
- const descricao=input.descricao.replace(/\s+/g,' ').trim(),categoria=input.categoria?.trim();
+ const descricao=input.descricao.replace(/\s+/g,' ').trim(),categoria=input.categoria?.trim(),observacao=cleanNote(input.observacao);
  if(!descricao||descricao.length>MAX_SPEND_DESCRIPTION)throw Error('Informe com o que gastou (até 80 caracteres).');
  if(!positiveCents(input.valorCentavos))throw Error('Informe um valor maior que zero.');
  if(!validDate(input.data))throw Error('Informe uma data válida.');
@@ -49,8 +52,19 @@ export async function spendFromReserve(db:Store,accountId:string,input:NewReserv
   await ensureOpenMonth(tx,accountId,input.data);
   const rows=rowsOfBox(await tx.reservas.where('contaId').equals(accountId).toArray(),box);
   if(!reserveStaysNonNegative([...rows,{data:input.data,valorCentavos:-input.valorCentavos}]))throw Error('Saldo insuficiente nesta reserva para este gasto nesta data.');
-  const row:Reserva={contaId:accountId,descricao,valorCentavos:-input.valorCentavos,data:input.data,gasto:true,...(categoria?{categoria}:{}),...(box?{caixinhaId:box}:{})};
+  const row:Reserva={contaId:accountId,descricao,valorCentavos:-input.valorCentavos,data:input.data,gasto:true,...(categoria?{categoria}:{}),...(observacao?{observacao}:{}),...(box?{caixinhaId:box}:{})};
   const id=await tx.reservas.add(row);
   return {...row,id:Number(id)};
+ });
+}
+// Adiciona, altera ou remove (texto vazio) a observação de um gasto já registrado.
+export async function setSpendingNote(db:Store,accountId:string,rowId:number,text:string){
+ const observacao=cleanNote(text);
+ await db.transaction([db.contas,db.reservas,db.fechamentos],async tx=>{
+  const row=await tx.reservas.get(rowId);
+  if(!row||row.contaId!==accountId||!row.gasto)throw Error('Gasto da reserva não encontrado.');
+  await ensureOpenMonth(tx,accountId,row.data);
+  const next={...row};if(observacao)next.observacao=observacao;else delete next.observacao;
+  await tx.reservas.put(next);
  });
 }

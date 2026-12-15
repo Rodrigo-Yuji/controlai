@@ -5,7 +5,7 @@ import {createSqliteDatabase,type SqlDriver} from './storage/sqlite.ts';
 import {registeredBalance} from './account-balance.ts';
 import {balanceForecast} from './insights.ts';
 import {validateSnapshot} from './sync/snapshot.ts';
-import {movesSpendable,reserveSpent,spendFromReserve} from './reserve-spending.ts';
+import {movesSpendable,reserveSpent,setSpendingNote,spendFromReserve,validateReserveRow} from './reserve-spending.ts';
 import type {Conta,Lancamento} from './db.ts';
 function device(){const raw=new DatabaseSync(':memory:');const driver:SqlDriver={all:async(sql,v=[])=>raw.prepare(sql).all(...v),run:async(sql,v=[])=>{const r=raw.prepare(sql).run(...v);return {changes:Number(r.changes),lastId:Number(r.lastInsertRowid)};},begin:async()=>{raw.exec('BEGIN IMMEDIATE');},commit:async()=>{raw.exec('COMMIT');},rollback:async()=>{raw.exec('ROLLBACK');}};return createSqliteDatabase(async()=>driver);}
 const account:Conta={id:'A',nome:'Solo',padrao:true,conjunta:false,tipo:'solo'};
@@ -51,4 +51,17 @@ test('synchronized copies reject malformed reserve spending',()=>{
  assert.doesNotThrow(()=>validateSnapshot({...base,reservas:[{id:1,contaId:'A',descricao:'Carro',valorCentavos:-100,data:'2026-11-01',gasto:true}]}));
  assert.throws(()=>validateSnapshot({...base,reservas:[{id:1,contaId:'A',descricao:'Carro',valorCentavos:100,data:'2026-11-01',gasto:true}]}),/Gasto da reserva/);
  assert.throws(()=>validateSnapshot({...base,reservas:[{id:1,contaId:'A',descricao:'Carro',valorCentavos:-100,data:'2026-11-01',gasto:'sim'}]}),/Gasto da reserva/);
+});
+test('a spending note can be saved, edited and removed, except in a closed month',async()=>{
+ const db=await seed();
+ const row=await spendFromReserve(db,'A',{descricao:'Conserto',valorCentavos:30000,data:'2026-11-03',observacao:'  Garantia\naté março '});
+ assert.equal(row.observacao,'Garantia\naté março');assert.equal((await db.reservas.get(row.id))?.observacao,'Garantia\naté março');
+ await setSpendingNote(db,'A',row.id,'Oficina do Zé');
+ const edited=await db.reservas.get(row.id);assert.equal(edited?.observacao,'Oficina do Zé');assert.equal(edited?.valorCentavos,-30000);
+ await setSpendingNote(db,'A',row.id,'  ');assert.equal((await db.reservas.get(row.id))?.observacao,undefined);
+ await assert.rejects(setSpendingNote(db,'A',row.id,'x'.repeat(201)),/200/);
+ await assert.rejects(setSpendingNote(db,'B',row.id,'x'),/não encontrado/);
+ assert.throws(()=>validateReserveRow({...row,observacao:'x'.repeat(201)}),/Observação/);
+ await db.fechamentos.add({id:'A:2026-11',contaId:'A',mes:'2026-11',fechadoEm:'2026-12-01'});
+ await assert.rejects(setSpendingNote(db,'A',row.id,'tarde'),/fechado/);
 });

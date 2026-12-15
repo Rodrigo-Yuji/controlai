@@ -1,9 +1,10 @@
 import {useState} from 'react';
 import {Pencil, Plus, Trash2} from 'lucide-react';
 import MoneyInput from './MoneyInput';
+import NoteText from './NoteText';
 import {db,type Conta,type Reserva} from './db';
 import {rowsOfBox,yieldIn,MAIN_RESERVE,mainReserveName,saveMainReserve,MAX_BOX_NAME,inSeparateBox,separateBoxIds,boxBalance,boxName,boxOf,moveReserve,removeBox,removeReserveRow,saveBox} from './reserve-boxes';
-import {reserveSpent,spendFromReserve} from './reserve-spending';
+import {MAX_SPEND_NOTE,reserveSpent,setSpendingNote,spendFromReserve} from './reserve-spending';
 import {lentOutstanding} from './reserve-loans';
 import {dataBR,hoje,moeda,paraCentavos} from './utils';
 
@@ -22,7 +23,8 @@ const BUTTONS:Record<ReserveAction,string>={deposito:'Guardar na reserva',retira
 export default function ReserveBoxesPanel({account,reserves,month,categories,operation,setOperation,defaultOpen}:{account:Conta;reserves:Reserva[];month:string;categories:string[];operation:ReserveAction;setOperation:(op:ReserveAction)=>void;defaultOpen?:boolean}){
  const boxes=account.caixinhas??[];
  const [selected,setSelected]=useState(MAIN_RESERVE),box=boxes.some(c=>c.id===selected)?selected:MAIN_RESERVE;
- const [desc,setDesc]=useState(''),[value,setValue]=useState(''),[date,setDate]=useState(hoje()),[category,setCategory]=useState('');
+ const [desc,setDesc]=useState(''),[value,setValue]=useState(''),[date,setDate]=useState(hoje()),[category,setCategory]=useState(''),[note,setNote]=useState('');
+ const [noting,setNoting]=useState<{id:number;text:string}|null>(null);
  const [boxForm,setBoxForm]=useState<{id?:string;main?:boolean;nome:string;meta:string;separada:boolean}|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const separate=separateBoxIds(account),total=reserves.filter(r=>!inSeparateBox(r,separate)).reduce((s,r)=>s+r.valorCentavos,0),apart=reserves.filter(r=>inSeparateBox(r,separate)).reduce((s,r)=>s+r.valorCentavos,0),balance=boxBalance(reserves,box);
@@ -35,11 +37,12 @@ export default function ReserveBoxesPanel({account,reserves,month,categories,ope
   const cents=paraCentavos(value);
   if(!desc.trim()||!Number.isSafeInteger(cents)||cents<=0){setError('Informe descrição e um valor maior que zero.');return;}
   await work(async()=>{
-   if(operation==='gasto')await spendFromReserve(db,account.id,{descricao:desc,valorCentavos:cents,data:date,categoria:category,caixinhaId:box});
+   if(operation==='gasto')await spendFromReserve(db,account.id,{descricao:desc,valorCentavos:cents,data:date,categoria:category,observacao:note,caixinhaId:box});
    else await moveReserve(db,account.id,{caixinhaId:box,operacao:operation,descricao:desc,valorCentavos:cents,data:date});
-   setDesc('');setValue('');setCategory('');
+   setDesc('');setValue('');setCategory('');setNote('');
   });
  }
+ async function submitNote(e:React.FormEvent){e.preventDefault();if(!noting)return;await work(async()=>{await setSpendingNote(db,account.id,noting.id,noting.text);setNoting(null);});}
  async function submitBox(e:React.FormEvent){
   e.preventDefault();if(!boxForm)return;
   const meta=boxForm.meta?paraCentavos(boxForm.meta):undefined;
@@ -84,12 +87,15 @@ export default function ReserveBoxesPanel({account,reserves,month,categories,ope
     <label>{operation==='gasto'?'Valor gasto (R$)':'Valor (R$)'}<MoneyInput required min="0.01" max={withdraws?Math.max(0,balance)/100:undefined} placeholder="0,00" value={value} onChange={setValue}/></label>
     <label>Data<input required type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>
     {operation==='gasto'&&<label>Categoria (opcional)<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">Sem categoria</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>}
+    {operation==='gasto'&&<label>Observação (opcional)<textarea className="note-input" rows={2} maxLength={MAX_SPEND_NOTE} value={note} onChange={e=>setNote(e.target.value)}/></label>}
     <small>O movimento aparecerá no mês da data informada.</small>
     <button className="primary" disabled={withdraws&&balance<=0}>{BUTTONS[operation]}</button>
    </form>
   </>}
   </fieldset>
   {error&&<p role="alert" className="error">{error}</p>}
-  <div className="records">{monthRows.map(r=><div className="record reserve-record" key={r.id}><div className="recordbody reserve-record-body"><strong>{r.descricao}</strong><small>{dataBR(r.data)} · {label(r)} · {boxName(account,boxOf(r))}{r.categoria?` · ${r.categoria}`:''}</small></div><strong className={`reserve-record-amount ${r.valorCentavos<0?'red':'green'}`}>{moeda(r.valorCentavos)}</strong><button className="iconbutton" title="Excluir" aria-label={`Excluir movimento de reserva ${r.descricao}`} disabled={busy} onClick={()=>void deleteRow(r)}><Trash2 size={17}/></button></div>)}</div>
+  <div className="records">{monthRows.map(r=><div className="record reserve-record" key={r.id}><div className="recordbody reserve-record-body"><strong>{r.descricao}</strong><small>{dataBR(r.data)} · {label(r)} · {boxName(account,boxOf(r))}{r.categoria?` · ${r.categoria}`:''}</small>
+   {r.gasto&&r.id!==undefined&&(noting?.id===r.id?<form className="fields" onSubmit={submitNote}><label>Observação<textarea autoFocus className="note-input" rows={2} maxLength={MAX_SPEND_NOTE} value={noting.text} onChange={e=>setNoting({id:noting.id,text:e.target.value})}/></label><div className="button-row"><button className="primary" disabled={busy}>Salvar observação</button><button type="button" className="secondary" disabled={busy} onClick={()=>{setNoting(null);setError('');}}>Cancelar</button></div></form>
+    :<>{r.observacao&&<NoteText className="card-note" text={r.observacao}/>}<button type="button" className="textbutton reserve-note-edit" disabled={busy} onClick={()=>{setNoting({id:r.id!,text:r.observacao??''});setError('');}}>{r.observacao?'Editar observação':'Adicionar observação'}</button></>)}</div><strong className={`reserve-record-amount ${r.valorCentavos<0?'red':'green'}`}>{moeda(r.valorCentavos)}</strong><button className="iconbutton" title="Excluir" aria-label={`Excluir movimento de reserva ${r.descricao}`} disabled={busy} onClick={()=>void deleteRow(r)}><Trash2 size={17}/></button></div>)}</div>
  </details>;
 }
