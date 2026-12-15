@@ -23,6 +23,8 @@ const cleanName=(name:string)=>name.replace(/\s+/g,' ').trim();
 const nameKey=(name:string)=>cleanName(name).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 
 export const boxOf=(row:Pick<Reserva,'caixinhaId'>)=>row.caixinhaId??MAIN_RESERVE;
+// Histórico: data mais recente primeiro; no mesmo dia, o último registrado fica em cima.
+export const newestReserveFirst=(a:Pick<Reserva,'data'|'id'>,b:Pick<Reserva,'data'|'id'>)=>b.data.localeCompare(a.data)||(b.id??0)-(a.id??0);
 export const rowsOfBox=<T extends Pick<Reserva,'caixinhaId'>>(rows:readonly T[],boxId:string)=>rows.filter(r=>boxOf(r)===boxId);
 export const boxBalance=(rows:readonly Pick<Reserva,'caixinhaId'|'data'|'valorCentavos'>[],boxId:string,through='9999-12-31')=>rowsOfBox(rows,boxId).filter(r=>r.data<=through).reduce((s,r)=>s+r.valorCentavos,0);
 // The main reserve can be renamed and get a goal (Conta.reservaPrincipal).

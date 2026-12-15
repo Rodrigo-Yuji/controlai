@@ -3,7 +3,7 @@ import {Pencil, Plus, Trash2} from 'lucide-react';
 import MoneyInput from './MoneyInput';
 import NoteText from './NoteText';
 import {db,type Conta,type Reserva} from './db';
-import {rowsOfBox,yieldIn,MAIN_RESERVE,mainReserveName,saveMainReserve,MAX_BOX_NAME,inSeparateBox,separateBoxIds,boxBalance,boxName,boxOf,moveReserve,removeBox,removeReserveRow,saveBox} from './reserve-boxes';
+import {newestReserveFirst,rowsOfBox,yieldIn,MAIN_RESERVE,mainReserveName,saveMainReserve,MAX_BOX_NAME,inSeparateBox,separateBoxIds,boxBalance,boxName,boxOf,moveReserve,removeBox,removeReserveRow,saveBox} from './reserve-boxes';
 import {MAX_SPEND_NOTE,reserveSpent,setSpendingNote,spendFromReserve} from './reserve-spending';
 import {lentOutstanding} from './reserve-loans';
 import {dataBR,hoje,moeda,paraCentavos} from './utils';
@@ -28,7 +28,7 @@ export default function ReserveBoxesPanel({account,reserves,month,categories,ope
  const [boxForm,setBoxForm]=useState<{id?:string;main?:boolean;nome:string;meta:string;separada:boolean}|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const separate=separateBoxIds(account),total=reserves.filter(r=>!inSeparateBox(r,separate)).reduce((s,r)=>s+r.valorCentavos,0),apart=reserves.filter(r=>inSeparateBox(r,separate)).reduce((s,r)=>s+r.valorCentavos,0),balance=boxBalance(reserves,box);
- const monthRows=reserves.filter(r=>r.data.startsWith(month)).sort((a,b)=>b.data.localeCompare(a.data)),monthYield=yieldIn(monthRows.filter(r=>!inSeparateBox(r,separate)),month),spentInMonth=reserveSpent(monthRows.filter(r=>!inSeparateBox(r,separate)),'9999-12-31');
+ const monthRows=reserves.filter(r=>r.data.startsWith(month)).sort(newestReserveFirst),monthYield=yieldIn(monthRows.filter(r=>!inSeparateBox(r,separate)),month),spentInMonth=reserveSpent(monthRows.filter(r=>!inSeparateBox(r,separate)),'9999-12-31');
  const loans=account.emprestimosReserva??[],lentAll=lentOutstanding(loans),lentReserve=lentOutstanding(loans.filter(l=>!l.caixinhaId||!separate.has(l.caixinhaId))),lentApart=lentAll-lentReserve,lentBox=lentOutstanding(loans,box);
  const withdraws=operation==='retirada'||operation==='gasto';
  async function work(fn:()=>Promise<void>){if(busy)return;setBusy(true);setError('');try{await fn();}catch(reason){setError(reason instanceof Error?reason.message:'Não foi possível salvar.');}finally{setBusy(false);}}
