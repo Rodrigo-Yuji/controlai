@@ -1,11 +1,12 @@
 import {useState} from 'react';
-import {Pencil, Plus, Trash2} from 'lucide-react';
+import {Pencil, Plus, Search, Trash2, X} from 'lucide-react';
 import MoneyInput from './MoneyInput';
 import NoteText from './NoteText';
 import {db,type Conta,type Reserva} from './db';
 import {newestReserveFirst,rowsOfBox,yieldIn,MAIN_RESERVE,mainReserveName,saveMainReserve,MAX_BOX_NAME,inSeparateBox,separateBoxIds,boxBalance,boxName,boxOf,moveReserve,removeBox,removeReserveRow,saveBox} from './reserve-boxes';
 import {MAX_SPEND_NOTE,reserveSpent,setSpendingNote,spendFromReserve} from './reserve-spending';
 import {lentOutstanding} from './reserve-loans';
+import {HISTORY_PAGE,matchesReserveRow,reserveRowLabel} from './reserve-history';
 import {dataBR,hoje,moeda,paraCentavos} from './utils';
 
 export type ReserveAction='deposito'|'retirada'|'gasto'|'rendimento'|'implantacao';
@@ -29,6 +30,8 @@ export default function ReserveBoxesPanel({account,reserves,month,categories,ope
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const separate=separateBoxIds(account),total=reserves.filter(r=>!inSeparateBox(r,separate)).reduce((s,r)=>s+r.valorCentavos,0),apart=reserves.filter(r=>inSeparateBox(r,separate)).reduce((s,r)=>s+r.valorCentavos,0),balance=boxBalance(reserves,box);
  const monthRows=reserves.filter(r=>r.data.startsWith(month)).sort(newestReserveFirst),monthYield=yieldIn(monthRows.filter(r=>!inSeparateBox(r,separate)),month),spentInMonth=reserveSpent(monthRows.filter(r=>!inSeparateBox(r,separate)),'9999-12-31');
+ const [query,setQuery]=useState(''),searching=!!query.trim(),listKey=`${account.id}|${month}|${query.trim()}`,[page,setPage]=useState({key:'',count:HISTORY_PAGE});
+ const history=searching?reserves.filter(r=>matchesReserveRow(account,r,query)).sort(newestReserveFirst):monthRows,limit=page.key===listKey?page.count:HISTORY_PAGE,shown=history.slice(0,limit),rest=history.length-shown.length;
  const loans=account.emprestimosReserva??[],lentAll=lentOutstanding(loans),lentReserve=lentOutstanding(loans.filter(l=>!l.caixinhaId||!separate.has(l.caixinhaId))),lentApart=lentAll-lentReserve,lentBox=lentOutstanding(loans,box);
  const withdraws=operation==='retirada'||operation==='gasto';
  async function work(fn:()=>Promise<void>){if(busy)return;setBusy(true);setError('');try{await fn();}catch(reason){setError(reason instanceof Error?reason.message:'Não foi possível salvar.');}finally{setBusy(false);}}
@@ -59,7 +62,6 @@ export default function ReserveBoxesPanel({account,reserves,month,categories,ope
   <small>{name}</small><strong className={amount<0?'red':''}>{moeda(amount)}</strong>{apartBox&&<span className="reserve-box-tag">Fora da reserva</span>}{boxMonthYield>0&&<small className="reserve-box-yield">Rendeu +{moeda(boxMonthYield)} no mês</small>}{lentOutstanding(loans,id)>0&&<small className="reserve-box-lent">+{moeda(lentOutstanding(loans,id))} com terceiros</small>}
   {goal?<><span className="reserve-box-goal" aria-hidden="true"><span style={{width:`${pct}%`}}/></span><small>{Math.floor(pct)}% de {moeda(goal)}</small></>:null}
  </button>;};
- const label=(row:Reserva)=>row.gasto?'Gasto da reserva':row.implantacao?'Implantação de saldo':row.rendimento?'Rendimento':row.emprestimoId?(row.valorCentavos<0?'Empréstimo':'Devolução de empréstimo'):row.valorCentavos<0?'Resgate':'Depósito';
  return <details id="reserva-panel" className="panel collapsible-panel" open={defaultOpen}><summary>Reserva financeira</summary>
   <p className="muted">Separe dinheiro na reserva principal ou em caixinhas (viagem, carro, presentes...). Não conta como despesa de consumo.</p>
   <div className="reserve-summary"><div><small>Total guardado</small><strong>{moeda(total)}</strong></div>{separate.size>0&&<div><small>Fora da reserva</small><strong>{moeda(apart)}</strong></div>}{monthYield>0&&<div><small>Rendimentos no mês</small><strong className="green">+{moeda(monthYield)}</strong></div>}{spentInMonth>0&&<div><small>Gasto da reserva no mês</small><strong className="red">{moeda(spentInMonth)}</strong></div>}{lentAll>0&&<div><small>Em aberto com terceiros</small><strong>{moeda(lentAll)}</strong></div>}{lentAll>0&&<div><small>Com tudo devolvido</small><strong>{moeda(total+lentReserve)}</strong>{lentApart>0&&<small className="reserve-box-lent">+{moeda(lentApart)} volta para caixinhas fora da reserva</small>}</div>}</div>
@@ -94,8 +96,12 @@ export default function ReserveBoxesPanel({account,reserves,month,categories,ope
   </>}
   </fieldset>
   {error&&<p role="alert" className="error">{error}</p>}
-  <div className="records">{monthRows.map(r=><div className="record reserve-record" key={r.id}><div className="recordbody reserve-record-body"><strong>{r.descricao}</strong><small>{dataBR(r.data)} · {label(r)} · {boxName(account,boxOf(r))}{r.categoria?` · ${r.categoria}`:''}</small>
+  {reserves.length>0&&<div className="reserve-history"><h4>Histórico</h4>
+   <div className="searchbox"><Search size={18}/><input type="search" aria-label="Pesquisar no histórico das reservas" placeholder="Pesquisar título, valor, data, observação..." value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button type="button" className="search-clear" aria-label="Limpar pesquisa" title="Limpar" onClick={()=>setQuery('')}><X size={16}/></button>}</div>
+   <small className="muted" role="status">{searching?`${history.length===0?'Nenhum movimento encontrado':history.length===1?'1 movimento encontrado':`${history.length} movimentos encontrados`} em todos os meses`:history.length===0?'Nenhum movimento neste mês. A pesquisa procura em todos os meses.':`Mostrando ${shown.length} de ${history.length} deste mês. A pesquisa procura em todos os meses.`}</small></div>}
+  <div className="records">{shown.map(r=><div className="record reserve-record" key={r.id}><div className="recordbody reserve-record-body"><strong>{r.descricao}</strong><small>{dataBR(r.data)} · {reserveRowLabel(r)} · {boxName(account,boxOf(r))}{r.categoria?` · ${r.categoria}`:''}</small>
    {r.gasto&&r.id!==undefined&&(noting?.id===r.id?<form className="fields" onSubmit={submitNote}><label>Observação<textarea autoFocus className="note-input" rows={2} maxLength={MAX_SPEND_NOTE} value={noting.text} onChange={e=>setNoting({id:noting.id,text:e.target.value})}/></label><div className="button-row"><button className="primary" disabled={busy}>Salvar observação</button><button type="button" className="secondary" disabled={busy} onClick={()=>{setNoting(null);setError('');}}>Cancelar</button></div></form>
     :<>{r.observacao&&<NoteText className="card-note" text={r.observacao}/>}<button type="button" className="textbutton reserve-note-edit" disabled={busy} onClick={()=>{setNoting({id:r.id!,text:r.observacao??''});setError('');}}>{r.observacao?'Editar observação':'Adicionar observação'}</button></>)}</div><strong className={`reserve-record-amount ${r.valorCentavos<0?'red':'green'}`}>{moeda(r.valorCentavos)}</strong><button className="iconbutton" title="Excluir" aria-label={`Excluir movimento de reserva ${r.descricao}`} disabled={busy} onClick={()=>void deleteRow(r)}><Trash2 size={17}/></button></div>)}</div>
+  {(rest>0||limit>HISTORY_PAGE&&history.length>HISTORY_PAGE)&&<div className="button-row reserve-history-more">{rest>0&&<button type="button" className="secondary" onClick={()=>setPage({key:listKey,count:limit+HISTORY_PAGE})}>Ver mais {Math.min(rest,HISTORY_PAGE)}</button>}{limit>HISTORY_PAGE&&<button type="button" className="textbutton" onClick={()=>setPage({key:listKey,count:HISTORY_PAGE})}>Mostrar menos</button>}</div>}
  </details>;
 }
