@@ -5,7 +5,7 @@ import {createSqliteDatabase,type SqlDriver} from './storage/sqlite.ts';
 import {registeredBalance} from './account-balance.ts';
 import {validateSnapshot} from './sync/snapshot.ts';
 import {movesSpendable,spendFromReserve} from './reserve-spending.ts';
-import {yieldIn,mainReserveName,saveMainReserve,separateBoxIds,boxBalance,moveReserve,removeBox,removeReserveRow,saveBox,validateBoxes} from './reserve-boxes.ts';
+import {newestReserveFirst,yieldIn,mainReserveName,saveMainReserve,separateBoxIds,boxBalance,moveReserve,removeBox,removeReserveRow,saveBox,validateBoxes} from './reserve-boxes.ts';
 import {lendFromReserve,registerLoanRepayment,setLoanBox} from './reserve-loans.ts';
 import type {Conta,Lancamento} from './db.ts';
 function device(){const raw=new DatabaseSync(':memory:');const driver:SqlDriver={all:async(sql,v=[])=>raw.prepare(sql).all(...v),run:async(sql,v=[])=>{const r=raw.prepare(sql).run(...v);return {changes:Number(r.changes),lastId:Number(r.lastInsertRowid)};},begin:async()=>{raw.exec('BEGIN IMMEDIATE');},commit:async()=>{raw.exec('COMMIT');},rollback:async()=>{raw.exec('ROLLBACK');}};return createSqliteDatabase(async()=>driver);}
@@ -119,4 +119,8 @@ test('rendimento raises the reserve and the total, not the spendable balance nor
  assert.doesNotThrow(()=>validateSnapshot({...base,contas:[account],reservas:[{...row}]}));
  assert.throws(()=>validateSnapshot({...base,contas:[account],reservas:[{...row,valorCentavos:-5}]}),/Rendimento/);
  assert.throws(()=>validateSnapshot({...base,contas:[account],reservas:[{...row,implantacao:true}]}),/Rendimento/);
+});
+test('history shows the newest date first and, on the same day, the last one registered on top',()=>{
+ const rows=[{id:1,data:'2026-12-15'},{id:2,data:'2026-12-15'},{id:4,data:'2026-12-10'},{id:10,data:'2026-12-15'},{id:3,data:'2026-12-16'}];
+ assert.deepEqual(rows.sort(newestReserveFirst).map(r=>r.id),[3,10,2,1,4]);
 });
