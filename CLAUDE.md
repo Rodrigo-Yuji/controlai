@@ -39,7 +39,7 @@ App de controle financeiro (PWA + Android). Contas **Solo**, **Casal** e **Gesto
 - Nunca commite direto na `main`. Crie uma branch nova a partir da `main` atualizada (`git pull` primeiro), abra Pull Request e faça o merge depois de build, lint e testes passarem.
 - Não use `git push --force`. Não commite arquivos `.zip`, `node_modules` ou `dist`. Os `.zip` antigos na raiz são versões históricas e devem ser ignorados.
 - O deploy no GitHub Pages roda por `.github/workflows/deploy.yml`; confira o gatilho no arquivo e acompanhe a aba Actions depois do merge.
-- O dono usa Windows (cmd) e a pasta local fica em `C:\Users\Banana\Documents\Codex\2026-11-13\continue-no-reposit-rio-rodrigo-yuji-2\work\controlai`.
+- O dono usa Windows (cmd) e a pasta local fica em `F:\Claude Code\ControlAI\work\controlai`.
 
 ## Cuidados
 - Os dados do usuário ficam no aparelho. Antes de mudar formato de dados, migração ou backup, avise para exportar o backup JSON em Ajustes e nunca apague dados sem pedido explícito.
